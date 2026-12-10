@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Heimdall — LOCAL DOCUMENT INTELLIGENCE</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="bg"></div>
+  <header class="top">
+    <div class="brand">
+      <span class="mark">H</span>
+      <div>
+        <h1>Heimdall</h1>
+        <p class="claim">LOCAL DOCUMENT INTELLIGENCE</p>
+      </div>
+    </div>
+    <div class="status" id="status">…</div>
+  </header>
+
+  <main>
+    <section class="intro">
+      <p>VAKT überwacht Verzeichnisse. HUGINN analysiert neue Dokumente lokal per Vision-LLM.</p>
+      <button id="reload" type="button">Aktualisieren</button>
+    </section>
+
+    <section class="list" id="list">
+      <p class="empty">Keine Dokumente geladen.</p>
+    </section>
+
+    <aside class="detail" id="detail" hidden>
+      <button type="button" class="close" id="closeDetail">Schließen</button>
+      <div id="detailBody"></div>
+    </aside>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+/data/
+/.heimdall/
+/bin/
+/build/
+/dist/
+*.exe
+config.yaml
+.DS_Store
+.idea/
+*.iml
+release-notes.md

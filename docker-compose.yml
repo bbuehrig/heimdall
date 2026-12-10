@@ -1,0 +1,42 @@
+# Heimdall local / server stack
+#
+# Usage:
+#   cp config.example.yaml config.yaml
+#   docker compose up --build
+#
+# Ollama on the host (macOS/Windows Docker Desktop):
+#   set huginn.ollama_url to http://host.docker.internal:11434
+#
+# Optional bundled Ollama service: uncomment the ollama service below
+# and set huginn.ollama_url to http://ollama:11434
+
+services:
+  heimdall:
+    build:
+      context: .
+      args:
+        VERSION: ${VERSION:-dev}
+    image: heimdall:local
+    ports:
+      - "8787:8787"
+    volumes:
+      # Optional: mount your own config over the image default (config.docker.yaml)
+      - ./config.docker.yaml:/app/config.yaml:ro
+      - ./data:/data
+    environment:
+      # Override inside container-friendly defaults if needed
+      TZ: ${TZ:-Europe/Berlin}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+  # ollama:
+  #   image: ollama/ollama:latest
+  #   ports:
+  #     - "11434:11434"
+  #   volumes:
+  #     - ollama_data:/root/.ollama
+  #   restart: unless-stopped
+
+# volumes:
+#   ollama_data:

@@ -1,0 +1,37 @@
+# Heimdall — LOCAL DOCUMENT INTELLIGENCE
+
+data_dir: ./data
+
+http:
+  addr: "127.0.0.1:8787"
+
+watch:
+  # Empty paths = watch data_dir.
+  # Absolute path = shared NAS/folder as document root.
+  paths: []
+  poll_interval: 5s
+  debounce: 1500ms
+  use_fsnotify: true
+  ignore_patterns:
+    - ".heimdall"
+    - ".DS_Store"
+    - "Thumbs.db"
+    - "~$*"
+    - ".~lock.*"
+    - "*.tmp"
+    - "*.temp"
+    - "*.crdownload"
+    - "*.part"
+
+huginn:
+  enabled: true
+  provider: ollama
+  ollama_url: "http://127.0.0.1:11434"
+  # Vision model for OCR + classification, e.g. llava, llama3.2-vision, qwen2.5vl
+  vision_model: llava
+  timeout: 120s
+  max_pages: 5
+  workers: 1
+
+log:
+  level: info

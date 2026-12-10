@@ -1,0 +1,221 @@
+# Heimdall
+
+**LOCAL DOCUMENT INTELLIGENCE**
+
+Heimdall is a local-first document intelligence system. Documents stay on the filesystem (local disk or NAS). Heimdall watches folders, versions files, and analyzes them with a local vision LLM.
+
+## Modules
+
+| Module | Role |
+|--------|------|
+| **Heimdall** | Core, HTTP API, UI |
+| **VAKT** | Directory watch, ingest, versioning |
+| **HUGINN** | Vision OCR, classification, tagging (via Ollama) |
+| **MUNINN** | Search / archive (planned) |
+| **BIFROST** | DATEV & integrations (planned) |
+
+## Requirements
+
+- Go 1.25+ (local development)
+- Optional: [Ollama](https://ollama.com) for HUGINN analysis
+- Optional: Poppler (`pdftoppm`) for PDF → image OCR
+- Optional: [Dagger](https://dagger.io) CLI for reproducible builds/CI
+- Optional: Docker / Docker Compose for container runs
+
+## Quick start (native)
+
+```bash
+cp config.example.yaml config.yaml
+# edit watch paths / huginn settings as needed
+go run ./cmd/heimdall -config config.yaml
+# or: make build && ./build/heimdall -config config.yaml
+```
+
+Open [http://127.0.0.1:8787](http://127.0.0.1:8787).
+
+Drop documents into `./data` (or the path configured under `watch.paths`). VAKT will ingest and version them under `.heimdall/`.
+
+```bash
+heimdall -version
+```
+
+## Docker
+
+### Build & run with Compose
+
+```bash
+cp config.docker.yaml config.yaml   # optional local override
+mkdir -p data
+docker compose up --build
+```
+
+UI: [http://127.0.0.1:8787](http://127.0.0.1:8787)
+
+The image listens on `0.0.0.0:8787`, stores documents in the `/data` volume (mapped to `./data`), and includes Poppler for PDF rendering.
+
+### Plain Docker
+
+```bash
+docker build --build-arg VERSION=0.1.0 -t heimdall:0.1.0 .
+docker run --rm -p 8787:8787 \
+  -v "$PWD/data:/data" \
+  -v "$PWD/config.docker.yaml:/app/config.yaml:ro" \
+  --add-host=host.docker.internal:host-gateway \
+  heimdall:0.1.0
+```
+
+### Ollama from inside Docker
+
+Heimdall talks to the LLM over HTTP. Typical setups:
+
+| Setup | `huginn.ollama_url` |
+|-------|---------------------|
+| Ollama on the host (Compose/Desktop) | `http://host.docker.internal:11434` |
+| Ollama Compose service (uncomment in `docker-compose.yml`) | `http://ollama:11434` |
+| Native Heimdall + local Ollama | `http://127.0.0.1:11434` |
+
+`config.docker.yaml` already defaults to `host.docker.internal`.
+
+## Install & configure AI clients (HUGINN)
+
+HUGINN does **not** embed a model. It calls an external LLM client over HTTP (adapter pattern). First provider: **Ollama**.
+
+### 1. Install Ollama
+
+- macOS: [ollama.com/download](https://ollama.com/download) or `brew install ollama`
+- Linux: follow the install script on [ollama.com](https://ollama.com)
+- Windows: use the official installer
+
+Start the daemon (Desktop app or `ollama serve`). API default: `http://127.0.0.1:11434`.
+
+### 2. Pull a vision model
+
+OCR + classification need a **vision** (multimodal) model:
+
+```bash
+ollama pull llava
+# alternatives:
+# ollama pull llama3.2-vision
+# ollama pull qwen2.5vl
+```
+
+List local models: `ollama list`.
+
+### 3. Configure Heimdall
+
+In `config.yaml` / `config.docker.yaml`:
+
+```yaml
+huginn:
+  enabled: true
+  provider: ollama
+  ollama_url: "http://127.0.0.1:11434"
+  vision_model: llava
+  timeout: 120s
+  max_pages: 5
+  workers: 1
+```
+
+Apple Silicon: Ollama uses Metal automatically — keep models and Heimdall on the same machine for best latency.
+
+### 4. PDF support
+
+```bash
+# macOS
+brew install poppler
+# Debian/Ubuntu
+sudo apt-get install -y poppler-utils
+```
+
+The Docker image already includes Poppler.
+
+### Other clients later
+
+The provider interface is open for OpenAI-compatible endpoints, cloud APIs, or LM Studio. Only a new adapter is required; Heimdall stays unchanged.
+
+## Supported documents (VAKT)
+
+Watched/versioned today:
+
+- PDF, images (PNG/JPEG/TIFF/…)
+- Microsoft Office: Word, Excel, **PowerPoint** (incl. macro/template variants)
+- OpenDocument / LibreOffice / OpenOffice: `odt`, `ods`, `odp`, `odg`, …
+- Apple iWork: **Pages**, **Numbers**, **Keynote** (`.key`)
+- Text / mail: `txt`, `md`, `csv`, `rtf`, `eml`
+
+Vision OCR today: images, PDFs (via Poppler), plain text. Other office binaries are ingested first; conversion for analysis is planned.
+
+## API
+
+- `GET /api/health`
+- `GET /api/documents`
+- `GET /api/documents/{id}`
+- `GET /api/documents/{id}/versions`
+- `POST /api/documents/{id}/analyze`
+
+## Layout on disk
+
+```text
+<data_or_nas>/
+  your files…
+  .heimdall/
+    docs/<doc-id>.json
+    versions/<doc-id>/<timestamp>-<hash>.ext
+```
+
+Point `watch.paths` at an absolute NAS folder to share documents across machines. Sidecars and versions live on the share; each Heimdall instance can analyze locally.
+
+## Build with Dagger
+
+Install the [Dagger CLI](https://docs.dagger.io/install) (this repo targets **v0.21.10**).
+
+```bash
+# unit tests
+dagger call test
+
+# cross-build release binaries → ./dist
+dagger call check --version=0.1.0 export --path=./dist
+
+# list targets
+dagger call targets
+```
+
+Makefile helpers:
+
+```bash
+make dagger-test
+make dagger-check   # VERSION from internal/version/version.go
+make build          # host binary → ./build/heimdall
+make build-all      # common GOOS/GOARCH via Go directly
+```
+
+Release artifacts are named like `heimdall_darwin_arm64`, `heimdall_linux_amd64`, `heimdall_windows_amd64.exe`, …
+
+### Platforms
+
+| OS | Architectures |
+|----|----------------|
+| macOS (`darwin`) | `amd64`, `arm64` |
+| Linux | `amd64`, `arm64`, `386`, `armv7` |
+| Windows | `amd64`, `arm64`, `386` |
+
+## GitHub Actions / releases
+
+Workflow: `.github/workflows/ci.yml`
+
+- **Push / PR**: `dagger call test`
+- **Tag `v*`** (e.g. `v0.1.0`): test + cross-build, then GitHub Release with `dist/*` and notes from `CHANGELOG.md`
+
+```bash
+# after updating CHANGELOG.md + internal/version/version.go
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+## Config
+
+See `config.example.yaml` (native) and `config.docker.yaml` (containers).
+
+## Changelog
+
+See [CHANGELOG.md](./CHANGELOG.md).

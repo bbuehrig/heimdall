@@ -1,0 +1,441 @@
+package storage
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+const (
+	MetaDirName     = ".heimdall"
+	DocsDirName     = "docs"
+	VersionsDirName = "versions"
+	StateFileName   = "state.json"
+)
+
+// Store manages document sidecars and version snapshots on a watched root.
+type Store struct {
+	root string
+	mu   sync.RWMutex
+}
+
+func New(root string) (*Store, error) {
+	abs, err := filepath.Abs(root)
+	if err != nil {
+		return nil, err
+	}
+	s := &Store{root: abs}
+	if err := s.ensureLayout(); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
+func (s *Store) Root() string { return s.root }
+
+func (s *Store) MetaRoot() string {
+	return filepath.Join(s.root, MetaDirName)
+}
+
+func (s *Store) ensureLayout() error {
+	dirs := []string{
+		s.MetaRoot(),
+		filepath.Join(s.MetaRoot(), DocsDirName),
+		filepath.Join(s.MetaRoot(), VersionsDirName),
+	}
+	for _, d := range dirs {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Store) RelPath(absPath string) (string, error) {
+	abs, err := filepath.Abs(absPath)
+	if err != nil {
+		return "", err
+	}
+	rel, err := filepath.Rel(s.root, abs)
+	if err != nil {
+		return "", err
+	}
+	if strings.HasPrefix(rel, "..") {
+		return "", fmt.Errorf("path %s is outside store root %s", abs, s.root)
+	}
+	return filepath.ToSlash(rel), nil
+}
+
+func (s *Store) AbsPath(rel string) string {
+	return filepath.Join(s.root, filepath.FromSlash(rel))
+}
+
+func (s *Store) docPath(id string) string {
+	return filepath.Join(s.MetaRoot(), DocsDirName, id+".json")
+}
+
+func (s *Store) versionDir(id string) string {
+	return filepath.Join(s.MetaRoot(), VersionsDirName, id)
+}
+
+// HashFile returns the SHA-256 hex digest of a file.
+func HashFile(path string) (string, int64, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", 0, err
+	}
+	defer f.Close()
+
+	h := sha256.New()
+	n, err := io.Copy(h, f)
+	if err != nil {
+		return "", 0, err
+	}
+	return hex.EncodeToString(h.Sum(nil)), n, nil
+}
+
+// FindByRelPath returns a document sidecar matching relative path, if any.
+func (s *Store) FindByRelPath(rel string) (*Document, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	docs, err := s.listUnlocked()
+	if err != nil {
+		return nil, err
+	}
+	rel = filepath.ToSlash(rel)
+	for i := range docs {
+		if docs[i].RelativePath == rel {
+			d := docs[i]
+			return &d, nil
+		}
+	}
+	return nil, nil
+}
+
+// Get loads a document by ID.
+func (s *Store) Get(id string) (*Document, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.readDocUnlocked(id)
+}
+
+func (s *Store) readDocUnlocked(id string) (*Document, error) {
+	raw, err := os.ReadFile(s.docPath(id))
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	var doc Document
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return nil, err
+	}
+	return &doc, nil
+}
+
+// Save writes a document sidecar.
+func (s *Store) Save(doc *Document) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.saveUnlocked(doc)
+}
+
+func (s *Store) saveUnlocked(doc *Document) error {
+	if err := s.ensureLayout(); err != nil {
+		return err
+	}
+	raw, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp := s.docPath(doc.ID) + ".tmp"
+	if err := os.WriteFile(tmp, raw, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, s.docPath(doc.ID))
+}
+
+// List returns all documents, newest update first.
+func (s *Store) List() ([]Document, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	docs, err := s.listUnlocked()
+	if err != nil {
+		return nil, err
+	}
+	sort.Slice(docs, func(i, j int) bool {
+		return docs[i].UpdatedAt.After(docs[j].UpdatedAt)
+	})
+	return docs, nil
+}
+
+func (s *Store) listUnlocked() ([]Document, error) {
+	dir := filepath.Join(s.MetaRoot(), DocsDirName)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	out := make([]Document, 0, len(entries))
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") {
+			continue
+		}
+		id := strings.TrimSuffix(e.Name(), ".json")
+		doc, err := s.readDocUnlocked(id)
+		if err != nil || doc == nil {
+			continue
+		}
+		out = append(out, *doc)
+	}
+	return out, nil
+}
+
+// IngestFile registers or versions a file under the store root.
+// Returns the document and whether a new version was created.
+func (s *Store) IngestFile(absPath string) (*Document, bool, error) {
+	rel, err := s.RelPath(absPath)
+	if err != nil {
+		return nil, false, err
+	}
+	if strings.Contains(rel, MetaDirName+"/") || strings.HasPrefix(rel, MetaDirName) {
+		return nil, false, fmt.Errorf("refusing to ingest meta path")
+	}
+
+	hash, size, err := HashFile(absPath)
+	if err != nil {
+		return nil, false, err
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	existing, err := s.findByRelUnlocked(rel)
+	if err != nil {
+		return nil, false, err
+	}
+
+	now := time.Now().UTC()
+	if existing != nil {
+		if existing.CurrentHash == hash {
+			return existing, false, nil
+		}
+		if err := s.snapshotUnlocked(existing, absPath, hash, size, now); err != nil {
+			return nil, false, err
+		}
+		existing.CurrentHash = hash
+		existing.SizeBytes = size
+		existing.VersionCount++
+		existing.UpdatedAt = now
+		existing.NeedsAnalyze = true
+		existing.FileName = filepath.Base(absPath)
+		if err := s.saveUnlocked(existing); err != nil {
+			return nil, false, err
+		}
+		return existing, true, nil
+	}
+
+	doc := &Document{
+		ID:           uuid.NewString(),
+		RelativePath: rel,
+		FileName:     filepath.Base(absPath),
+		ContentType:  detectContentType(absPath),
+		CurrentHash:  hash,
+		VersionCount: 1,
+		SizeBytes:    size,
+		CreatedAt:    now,
+		UpdatedAt:    now,
+		NeedsAnalyze: true,
+		Extracted:    map[string]string{},
+	}
+	if err := s.snapshotUnlocked(doc, absPath, hash, size, now); err != nil {
+		return nil, false, err
+	}
+	if err := s.saveUnlocked(doc); err != nil {
+		return nil, false, err
+	}
+	return doc, true, nil
+}
+
+func (s *Store) findByRelUnlocked(rel string) (*Document, error) {
+	docs, err := s.listUnlocked()
+	if err != nil {
+		return nil, err
+	}
+	for i := range docs {
+		if docs[i].RelativePath == rel {
+			d := docs[i]
+			return &d, nil
+		}
+	}
+	return nil, nil
+}
+
+func (s *Store) snapshotUnlocked(doc *Document, absPath, hash string, size int64, at time.Time) error {
+	dir := s.versionDir(doc.ID)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	ext := filepath.Ext(absPath)
+	name := fmt.Sprintf("%s-%s%s", at.Format("20060102T150405Z"), hash[:12], ext)
+	dst := filepath.Join(dir, name)
+
+	// Dedup: if this hash already exists as a version file, skip copy.
+	if existing := findVersionByHash(dir, hash); existing != "" {
+		return nil
+	}
+
+	if err := copyFile(absPath, dst); err != nil {
+		return err
+	}
+	_ = size
+	return nil
+}
+
+func findVersionByHash(dir, hash string) string {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return ""
+	}
+	needle := "-" + hash[:12]
+	for _, e := range entries {
+		if strings.Contains(e.Name(), needle) {
+			return filepath.Join(dir, e.Name())
+		}
+	}
+	return ""
+}
+
+// ListVersions returns snapshot files for a document.
+func (s *Store) ListVersions(id string) ([]Version, error) {
+	dir := s.versionDir(id)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	out := make([]Version, 0, len(entries))
+	for i, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil {
+			continue
+		}
+		out = append(out, Version{
+			Number:    i + 1,
+			FileName:  e.Name(),
+			SizeBytes: info.Size(),
+			CreatedAt: info.ModTime().UTC(),
+			Hash:      extractHashFromVersionName(e.Name()),
+		})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return out[i].CreatedAt.Before(out[j].CreatedAt)
+	})
+	for i := range out {
+		out[i].Number = i + 1
+	}
+	return out, nil
+}
+
+func extractHashFromVersionName(name string) string {
+	// 20060102T150405Z-<12hex>.ext
+	base := strings.TrimSuffix(name, filepath.Ext(name))
+	parts := strings.Split(base, "-")
+	if len(parts) < 2 {
+		return ""
+	}
+	return parts[len(parts)-1]
+}
+
+func copyFile(src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+
+	out, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	if err != nil {
+		return err
+	}
+	defer out.Close()
+
+	if _, err := io.Copy(out, in); err != nil {
+		return err
+	}
+	return out.Close()
+}
+
+func detectContentType(path string) string {
+	return ContentTypeForPath(path)
+}
+
+// ApplyAnalysis merges HUGINN results into the document sidecar.
+func (s *Store) ApplyAnalysis(id string, result *AnalysisResult) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	doc, err := s.readDocUnlocked(id)
+	if err != nil {
+		return err
+	}
+	if doc == nil {
+		return fmt.Errorf("document %s not found", id)
+	}
+	doc.Analysis = result
+	doc.NeedsAnalyze = result != nil && result.Error != ""
+	if result != nil && result.Error == "" {
+		doc.NeedsAnalyze = false
+		if result.DocType != "" {
+			doc.DocType = result.DocType
+		}
+		if result.Title != "" {
+			doc.Title = result.Title
+		}
+		if result.Summary != "" {
+			doc.Summary = result.Summary
+		}
+		if len(result.Tags) > 0 {
+			doc.Tags = result.Tags
+		}
+		if len(result.Extracted) > 0 {
+			doc.Extracted = result.Extracted
+		}
+	}
+	doc.UpdatedAt = time.Now().UTC()
+	return s.saveUnlocked(doc)
+}
+
+// PendingAnalysis returns documents flagged for HUGINN.
+func (s *Store) PendingAnalysis() ([]Document, error) {
+	docs, err := s.List()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Document, 0)
+	for _, d := range docs {
+		if d.NeedsAnalyze {
+			out = append(out, d)
+		}
+	}
+	return out, nil
+}

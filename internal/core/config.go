@@ -1,0 +1,170 @@
+package core
+
+import (
+	"fmt"
+	"os"
+	"time"
+
+	"gopkg.in/yaml.v3"
+)
+
+// Duration wraps time.Duration with YAML string support ("5s", "1500ms").
+type Duration time.Duration
+
+func (d Duration) Std() time.Duration { return time.Duration(d) }
+
+func (d *Duration) UnmarshalYAML(value *yaml.Node) error {
+	var s string
+	if err := value.Decode(&s); err == nil {
+		parsed, err := time.ParseDuration(s)
+		if err != nil {
+			return err
+		}
+		*d = Duration(parsed)
+		return nil
+	}
+	var n int64
+	if err := value.Decode(&n); err != nil {
+		return fmt.Errorf("duration: %w", err)
+	}
+	*d = Duration(time.Duration(n))
+	return nil
+}
+
+// Config is the top-level Heimdall configuration.
+type Config struct {
+	DataDir string       `yaml:"data_dir"`
+	HTTP    HTTPConfig   `yaml:"http"`
+	Watch   WatchConfig  `yaml:"watch"`
+	Huginn  HuginnConfig `yaml:"huginn"`
+	Log     LogConfig    `yaml:"log"`
+}
+
+type HTTPConfig struct {
+	Addr string `yaml:"addr"`
+}
+
+type WatchConfig struct {
+	Paths          []string `yaml:"paths"`
+	PollInterval   Duration `yaml:"poll_interval"`
+	Debounce       Duration `yaml:"debounce"`
+	UseFSNotify    bool     `yaml:"use_fsnotify"`
+	IgnorePatterns []string `yaml:"ignore_patterns"`
+}
+
+type HuginnConfig struct {
+	Enabled     bool     `yaml:"enabled"`
+	Provider    string   `yaml:"provider"` // ollama
+	OllamaURL   string   `yaml:"ollama_url"`
+	VisionModel string   `yaml:"vision_model"`
+	Timeout     Duration `yaml:"timeout"`
+	MaxPages    int      `yaml:"max_pages"`
+	Workers     int      `yaml:"workers"`
+}
+
+type LogConfig struct {
+	Level string `yaml:"level"`
+}
+
+// DefaultConfig returns sensible defaults for local development.
+func DefaultConfig() Config {
+	home, _ := os.UserHomeDir()
+	dataDir := "data"
+	if home != "" {
+		dataDir = home + "/.heimdall/data"
+	}
+
+	return Config{
+		DataDir: dataDir,
+		HTTP: HTTPConfig{
+			Addr: "127.0.0.1:8787",
+		},
+		Watch: WatchConfig{
+			Paths:        nil,
+			PollInterval: Duration(5 * time.Second),
+			Debounce:     Duration(1500 * time.Millisecond),
+			UseFSNotify:  true,
+			IgnorePatterns: []string{
+				".heimdall",
+				".DS_Store",
+				"Thumbs.db",
+				"~$*",
+				".~lock.*",
+				"*.tmp",
+				"*.temp",
+				"*.crdownload",
+				"*.part",
+			},
+		},
+		Huginn: HuginnConfig{
+			Enabled:     true,
+			Provider:    "ollama",
+			OllamaURL:   "http://127.0.0.1:11434",
+			VisionModel: "llava",
+			Timeout:     Duration(120 * time.Second),
+			MaxPages:    5,
+			Workers:     1,
+		},
+		Log: LogConfig{
+			Level: "info",
+		},
+	}
+}
+
+// LoadConfig reads YAML from path and merges with defaults.
+func LoadConfig(path string) (Config, error) {
+	cfg := DefaultConfig()
+	if path == "" {
+		return cfg, nil
+	}
+
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return Config{}, fmt.Errorf("read config: %w", err)
+	}
+	if err := yaml.Unmarshal(raw, &cfg); err != nil {
+		return Config{}, fmt.Errorf("parse config: %w", err)
+	}
+	cfg.applyDefaults()
+	return cfg, nil
+}
+
+func (c *Config) applyDefaults() {
+	def := DefaultConfig()
+	if c.DataDir == "" {
+		c.DataDir = def.DataDir
+	}
+	if c.HTTP.Addr == "" {
+		c.HTTP.Addr = def.HTTP.Addr
+	}
+	if c.Watch.PollInterval == 0 {
+		c.Watch.PollInterval = def.Watch.PollInterval
+	}
+	if c.Watch.Debounce == 0 {
+		c.Watch.Debounce = def.Watch.Debounce
+	}
+	if len(c.Watch.IgnorePatterns) == 0 {
+		c.Watch.IgnorePatterns = def.Watch.IgnorePatterns
+	}
+	if c.Huginn.Provider == "" {
+		c.Huginn.Provider = def.Huginn.Provider
+	}
+	if c.Huginn.OllamaURL == "" {
+		c.Huginn.OllamaURL = def.Huginn.OllamaURL
+	}
+	if c.Huginn.VisionModel == "" {
+		c.Huginn.VisionModel = def.Huginn.VisionModel
+	}
+	if c.Huginn.Timeout == 0 {
+		c.Huginn.Timeout = def.Huginn.Timeout
+	}
+	if c.Huginn.MaxPages == 0 {
+		c.Huginn.MaxPages = def.Huginn.MaxPages
+	}
+	if c.Huginn.Workers == 0 {
+		c.Huginn.Workers = def.Huginn.Workers
+	}
+	if c.Log.Level == "" {
+		c.Log.Level = def.Log.Level
+	}
+}

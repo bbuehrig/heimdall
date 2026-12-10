@@ -1,0 +1,35 @@
+# Heimdall defaults for Docker / server containers
+data_dir: /data
+
+http:
+  addr: "0.0.0.0:8787"
+
+watch:
+  paths: []
+  poll_interval: 5s
+  debounce: 1500ms
+  use_fsnotify: true
+  ignore_patterns:
+    - ".heimdall"
+    - ".DS_Store"
+    - "Thumbs.db"
+    - "~$*"
+    - ".~lock.*"
+    - "*.tmp"
+    - "*.temp"
+    - "*.crdownload"
+    - "*.part"
+
+huginn:
+  enabled: true
+  provider: ollama
+  # Host Ollama from Docker Desktop / Linux with host-gateway:
+  ollama_url: "http://host.docker.internal:11434"
+  # Or bundled compose service: http://ollama:11434
+  vision_model: llava
+  timeout: 120s
+  max_pages: 5
+  workers: 1
+
+log:
+  level: info
