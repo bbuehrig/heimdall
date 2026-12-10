@@ -7,8 +7,14 @@ Current version: see `internal/version/version.go`.
 ### 0.1.0 – Initial Heimdall core
 
 - **Brand**
-  - Logo set in `brand/` for Heimdall, VAKT, HUGINN, MUNINN, and BIFROST.
+  - Logo set in `brand/` for Heimdall, VAKT, HUGINN, MUNINN, BIFROST, and **SKALD**.
   - Palette swatches (`swatch-*.svg`) for Ink / Forest / Terracotta / Paper.
+  - Module collaboration diagram (`brand/architecture.svg`) for README.
+- **SKALD** (planned)
+  - Outbound invoicing: customers, catalog items, tax, number ranges, PDF render,
+    XRechnung / ZUGFeRD, e-mail delivery, status workflow.
+  - Design constraints: GoBD, retention, immutable invoice docs, corrections,
+    and applicable e-invoice mandates.
 - **Heimdall core**
   - Local-first document intelligence service with embedded web UI.
   - Claim: **LOCAL DOCUMENT INTELLIGENCE**.

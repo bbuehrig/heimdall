@@ -30,7 +30,7 @@ Markdown cannot draw colored boxes by itself — these are tiny SVG swatches so 
 
 ## Modules
 
-Motifs follow Norse naming: guardian gate (Heimdall), sentinel eye (Vakt), ravens (Huginn/Muninn), bridge (Bifrost).
+Motifs follow Norse naming: guardian gate (Heimdall), sentinel eye (Vakt), ravens (Huginn/Muninn), bridge (Bifrost), skald/poet (Skald — composing outbound invoices).
 
 ### VAKT — watch · ingest · version
 
@@ -56,13 +56,31 @@ Motifs follow Norse naming: guardian gate (Heimdall), sentinel eye (Vakt), raven
   <img src="bifrost-logo.jpg" alt="BIFROST logo" width="260" />
 </p>
 
+### SKALD — outbound · invoice · e-bill
+
+<p align="center">
+  <img src="skald-logo.jpg" alt="SKALD logo" width="260" />
+</p>
+
+Planned module for outbound invoicing (PDF, XRechnung / ZUGFeRD), with GoBD-oriented immutable documentation.
+
+## Architecture diagram
+
+<p align="center">
+  <img src="architecture.svg" alt="Heimdall module architecture" width="720" />
+</p>
+
+Shows how VAKT, Heimdall core, HUGINN, and the planned MUNINN / BIFROST / SKALD modules relate to the filesystem store. Used in the main [README](../README.md).
+
 ## Asset index
 
 | File | Module |
 |------|--------|
 | `heimdall-logo.jpg` | Heimdall core lockup |
 | `heimdall-mark.jpg` | Heimdall icon mark |
+| `architecture.svg` | Module collaboration diagram |
 | `vakt-logo.jpg` | VAKT |
 | `huginn-logo.jpg` | HUGINN |
 | `muninn-logo.jpg` | MUNINN |
 | `bifrost-logo.jpg` | BIFROST |
+| `skald-logo.jpg` | SKALD |

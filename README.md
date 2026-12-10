@@ -14,17 +14,61 @@ Brand assets (core + modules): [`brand/`](./brand/).
 
 | Module | Role |
 |--------|------|
-| **Heimdall** | Core, HTTP API, UI |
-| **VAKT** | Directory watch, ingest, versioning |
-| **HUGINN** | Vision OCR, classification, tagging (via Ollama) |
+| **Heimdall** | Core, HTTP API, embedded web UI |
+| **VAKT** | Directory watch, ingest, content-hash versioning |
+| **HUGINN** | OCR, classification, tagging, stable titles (via Ollama) |
 | **MUNINN** | Search / archive (planned) |
 | **BIFROST** | DATEV & integrations (planned) |
+| **SKALD** | Outbound invoicing: PDF, XRechnung / ZUGFeRD (planned) |
+
+### How the modules work together
+
+<p align="center">
+  <img src="brand/architecture.svg" alt="Heimdall module architecture: filesystem to VAKT to sidecars, Heimdall core UI/API, and HUGINN analysis via Ollama" width="860" />
+</p>
+
+1. **VAKT** watches `watch.paths` (fsnotify + poll), ingests new/changed files, and writes sidecars + immutable snapshots under `.heimdall/`.
+2. **Heimdall core** serves the HTTP API and UI on top of that store (list, open file, re-analyze, delete).
+3. **HUGINN** consumes ingest events: digital PDF text via Poppler, scans via Tesseract (vision LLM fallback), then classification/titles through Ollama.
+4. **MUNINN** / **BIFROST** are planned consumers of the same store (search/archive and DATEV/export).
+5. **SKALD** (planned) creates outbound invoices (PDF + e-invoice), writes them back to the filesystem so VAKT versions them like any other document.
+
+### SKALD — outbound invoicing (planned)
+
+SKALD is the composing counterpart to HUGINN’s inbound analysis: customers, line items, tax, PDF layout, and structured e-invoices. Implementation must respect **GoBD**, retention, immutable invoice documentation, corrections/credit notes, and applicable e-invoice mandates.
+
+| Function | Description |
+|----------|-------------|
+| Kundenverwaltung | Address, VAT ID, payment terms |
+| Artikel und Leistungen | Reusable invoice line items |
+| Rechnungserstellung | Free lines, quantities, unit prices, discounts |
+| Steuerlogik | Rates, exemptions, special cases |
+| Nummernkreise | Sequential invoice numbers |
+| PDF-Renderer | Layout, logo, footer, bank details |
+| E-Rechnung | XRechnung and ZUGFeRD |
+| Versand | PDF and XML by e-mail |
+| Statusverwaltung | Draft, approved, sent, paid, cancelled |
+
+## Web UI
+
+Open [http://127.0.0.1:8787](http://127.0.0.1:8787) after start.
+
+| View / action | Behavior |
+|---------------|----------|
+| **Aktivität** | Chronological document stream (newest first) |
+| **Ordner → Inhalt** | Browse one folder at a time; breadcrumbs + `..` match on-disk paths |
+| **Ordner → Spalten** | Miller columns along the path (context without a full tree) |
+| Row click | Opens the working file (`GET /api/documents/{id}/file`) |
+| Info icon | Slide-in data drawer (outside click / Escape closes) |
+| Delete | Confirmed `DELETE` removes working copy, sidecar, and versions |
+| Polling | Every ~8s; the list re-renders only when document content actually changed |
 
 ## Requirements
 
-- Go 1.27+ (local development)
+- Go 1.25+ for local builds with `GOTOOLCHAIN=local` (module targets Go 1.25+)
 - Optional: [Ollama](https://ollama.com) for HUGINN analysis
-- Optional: Poppler (`pdftoppm`) for PDF → image OCR
+- Optional: Poppler (`pdftotext`, `pdftoppm`) for PDF text/render
+- Optional: Tesseract (`deu+eng`) for scanned PDF OCR
 - Optional: [Dagger](https://dagger.io) CLI for reproducible builds/CI
 - Optional: Docker / Docker Compose for container runs
 
@@ -57,7 +101,7 @@ docker compose up --build
 
 UI: [http://127.0.0.1:8787](http://127.0.0.1:8787)
 
-The image listens on `0.0.0.0:8787`, stores documents in the `/data` volume (mapped to `./data`), and includes Poppler for PDF rendering.
+The image listens on `0.0.0.0:8787`, stores documents in the `/data` volume (mapped to `./data`), and includes Poppler + Tesseract for PDF text/OCR.
 
 ### Plain Docker
 
