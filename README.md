@@ -1,6 +1,6 @@
 # Heimdall
 
-**LOCAL DOCUMENT INTELLIGENCE**
+**DOCUMENT INTELLIGENCE**
 
 <p align="center">
   <img src="brand/heimdall-logo.jpg" alt="Heimdall logo" width="280" />
@@ -17,7 +17,7 @@ Brand assets (core + modules): [`brand/`](./brand/).
 | **Heimdall** | Core, HTTP API, embedded web UI |
 | **VAKT** | Directory watch, ingest, content-hash versioning |
 | **HUGINN** | OCR, classification, tagging, stable titles (via Ollama) |
-| **MUNINN** | Search / archive (planned) |
+| **MUNINN** | Full-text search index (SQLite FTS5); archive planned |
 | **BIFROST** | DATEV & integrations (planned) |
 | **SKALD** | Outbound invoicing: PDF, XRechnung / ZUGFeRD (planned) |
 
@@ -30,8 +30,9 @@ Brand assets (core + modules): [`brand/`](./brand/).
 1. **VAKT** watches `watch.paths` (fsnotify + poll), ingests new/changed files, and writes sidecars + immutable snapshots under `.heimdall/`.
 2. **Heimdall core** serves the HTTP API and UI on top of that store (list, open file, re-analyze, delete).
 3. **HUGINN** consumes ingest events: digital PDF text via Poppler, scans via Tesseract (vision LLM fallback), then classification/titles through Ollama.
-4. **MUNINN** / **BIFROST** are planned consumers of the same store (search/archive and DATEV/export).
-5. **SKALD** (planned) creates outbound invoices (PDF + e-invoice), writes them back to the filesystem so VAKT versions them like any other document.
+4. **MUNINN** maintains a derived SQLite FTS5 index (`.heimdall/muninn/index.db`) for fast search at tens of thousands of documents; rebuilt on drift, updated on ingest/analyze/delete.
+5. **BIFROST** (planned) exports/integrations (DATEV, …).
+6. **SKALD** (planned) creates outbound invoices (PDF + e-invoice), writes them back to the filesystem so VAKT versions them like any other document.
 
 ### SKALD — outbound invoicing (planned)
 
@@ -58,14 +59,19 @@ Open [http://127.0.0.1:8787](http://127.0.0.1:8787) after start.
 | **Aktivität** | Chronological document stream (newest first) |
 | **Ordner → Inhalt** | Browse one folder at a time; breadcrumbs + `..` match on-disk paths |
 | **Ordner → Spalten** | Miller columns along the path (context without a full tree) |
+| **Suche** | MUNINN FTS5 ranked search over title, path, type, tags, fields, summary, full text |
+| Search loading | Spinner + status text while the query is in flight |
 | Row click | Opens the working file (`GET /api/documents/{id}/file`) |
 | Info icon | Slide-in data drawer (outside click / Escape closes) |
 | Delete | Confirmed `DELETE` removes working copy, sidecar, and versions |
 | Polling | Every ~8s; the list re-renders only when document content actually changed |
 
+Search tokens are AND-combined. Wildcards: `Mega*` (prefix, FTS), `*suche` / `a?cme` (glob via LIKE). Optional filters: `type:invoice`, `tag:steuer`, `path:rechnungen`. Umlauts are folded (`ä`↔`ae`). The claim in the product UI is **DOCUMENT INTELLIGENCE**.
+
 ## Requirements
 
 - Go 1.25+ for local builds with `GOTOOLCHAIN=local` (module targets Go 1.25+)
+- MUNINN search uses embedded SQLite FTS5 via pure-Go `modernc.org/sqlite` (no CGO)
 - Optional: [Ollama](https://ollama.com) for HUGINN analysis
 - Optional: Poppler (`pdftotext`, `pdftoppm`) for PDF text/render
 - Optional: Tesseract (`deu+eng`) for scanned PDF OCR
@@ -228,6 +234,7 @@ Vision OCR today: images, PDFs (via Poppler), plain text. Other office binaries 
 
 - `GET /api/health`
 - `GET /api/documents`
+- `GET /api/search?q=…` — MUNINN FTS5 search (AND tokens; `type:` / `tag:` / `path:` filters)
 - `GET /api/documents/{id}`
 - `GET /api/documents/{id}/versions`
 - `GET /api/documents/{id}/file`
@@ -242,6 +249,7 @@ Vision OCR today: images, PDFs (via Poppler), plain text. Other office binaries 
   .heimdall/
     docs/<doc-id>.json
     versions/<doc-id>/<timestamp>-<hash>.ext
+    muninn/index.db          # derived FTS5 search index (MUNINN)
 ```
 
 Point `watch.paths` at an absolute NAS folder to share documents across machines. Sidecars and versions live on the share; each Heimdall instance can analyze locally.

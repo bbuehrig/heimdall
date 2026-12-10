@@ -1,6 +1,6 @@
 # Heimdall brand
 
-**LOCAL DOCUMENT INTELLIGENCE**
+**DOCUMENT INTELLIGENCE**
 
 ## Palette
 
@@ -50,6 +50,8 @@ Motifs follow Norse naming: guardian gate (Heimdall), sentinel eye (Vakt), raven
   <img src="muninn-logo.jpg" alt="MUNINN logo" width="260" />
 </p>
 
+Active today for document search (SQLite FTS5). Archive / retention features are planned.
+
 ### BIFROST — connect · export · DATEV
 
 <p align="center">
@@ -70,7 +72,7 @@ Planned module for outbound invoicing (PDF, XRechnung / ZUGFeRD), with GoBD-orie
   <img src="architecture.svg" alt="Heimdall module architecture" width="720" />
 </p>
 
-Shows how VAKT, Heimdall core, HUGINN, and the planned MUNINN / BIFROST / SKALD modules relate to the filesystem store. Used in the main [README](../README.md).
+Shows how VAKT, Heimdall core, HUGINN, MUNINN (FTS search), and planned BIFROST / SKALD relate to the filesystem store. Used in the main [README](../README.md).
 
 ## Asset index
 

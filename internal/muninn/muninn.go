@@ -1,9 +1,4 @@
 package muninn
 
-// Package muninn will provide archive, metadata search and retention.
-// Skeleton placeholder for Phase 3.
-type Service struct{}
-
-func New() *Service { return &Service{} }
-
-func (s *Service) Name() string { return "muninn" }
+// Package muninn provides archive-oriented metadata search (FTS5) over Heimdall documents.
+// The filesystem / sidecars remain the source of truth; the SQLite index is derived.

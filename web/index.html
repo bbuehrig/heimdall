@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Heimdall — LOCAL DOCUMENT INTELLIGENCE</title>
+  <title>Heimdall — DOCUMENT INTELLIGENCE</title>
   <link rel="icon" href="/assets/heimdall-mark.jpg" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
@@ -15,7 +15,7 @@
       <img class="logo" src="/assets/heimdall-mark.jpg" alt="Heimdall" width="56" height="56" />
       <div>
         <h1>Heimdall</h1>
-        <p class="claim">LOCAL DOCUMENT INTELLIGENCE</p>
+        <p class="claim">DOCUMENT INTELLIGENCE</p>
       </div>
     </div>
     <div class="header-actions">
@@ -33,7 +33,18 @@
       <nav class="view-nav" aria-label="Ansichten">
         <button type="button" class="nav-btn is-active" data-view="stream" aria-pressed="true">Aktivität</button>
         <button type="button" class="nav-btn" data-view="folders" aria-pressed="false">Ordner</button>
+        <button type="button" class="nav-btn" data-view="search" aria-pressed="false">Suche</button>
       </nav>
+    </section>
+
+    <section class="search-chrome" id="searchChrome" hidden>
+      <label class="search-field">
+        <span class="search-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="18" height="18"><circle cx="10.5" cy="10.5" r="6.25" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M15.5 15.5L20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </span>
+        <input id="searchInput" type="search" placeholder="Titel, Pfad, Typ, Tags, Volltext… Wildcards: Mega* *suche A?pha" autocomplete="off" spellcheck="false" />
+      </label>
+      <p class="search-hint" id="searchHint">Mehrere Wörter = UND. Wildcards: <code>Mega*</code> <code>*suche</code> <code>?</code> · Filter: <code>type:</code> <code>tag:</code> <code>path:</code></p>
     </section>
 
     <section class="folder-chrome" id="folderChrome" hidden>

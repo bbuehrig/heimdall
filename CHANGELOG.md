@@ -17,13 +17,15 @@ Current version: see `internal/version/version.go`.
     and applicable e-invoice mandates.
 - **Heimdall core**
   - Local-first document intelligence service with embedded web UI.
-  - Claim: **LOCAL DOCUMENT INTELLIGENCE**.
-  - HTTP API for health, documents, versions, file open, and on-demand analysis.
+  - Claim: **DOCUMENT INTELLIGENCE** (formerly “LOCAL DOCUMENT INTELLIGENCE”).
+  - HTTP API for health, documents, versions, file open, search, and on-demand analysis.
   - Version flag (`-version`) and version field on `/api/health`.
   - Web UI: Heimdall logo, file-type icons, click-to-open files, slide-in data drawer
     (outside click / Escape closes), document delete with confirmation.
   - Views: **Aktivität** (chronological stream) and **Ordner** (single-folder browse with
     breadcrumbs from on-disk `relative_path`, plus optional **Spalten** / Miller columns).
+  - **Suche** UI calls MUNINN (`GET /api/search?q=`); AND tokens; wildcards (`*`, `?`);
+    filters `type:` / `tag:` / `path:`; loading spinner while the query runs.
   - UI poll every 8s only re-renders the document list when content actually changed
     (new/updated/deleted docs, analysis status, titles) — no flicker on idle watches.
   - `DELETE /api/documents/{id}` removes working copy, sidecar and versions.
@@ -46,6 +48,14 @@ Current version: see `internal/version/version.go`.
   - Clear vendor/customer semantics (issuer vs. bill-to).
   - Concurrent analysis dedupe; `scripts/verify-ollama.sh` for local checks.
   - Office binaries are ingested/versioned; content extraction planned next.
+- **MUNINN**
+  - SQLite FTS5 search index at `.heimdall/muninn/index.db` (pure Go `modernc.org/sqlite`).
+  - Indexes title, path, type, tags, extracted fields, summary, and full text / OCR;
+    plain-text working copies are indexed even before HUGINN analysis finishes.
+  - Prefix wildcards via FTS (`Mega*`); glob wildcards via LIKE (`*suche`, `?`).
+  - Kept in sync on VAKT ingest, HUGINN analysis, and document delete; rebuilds on count drift.
+  - Event fan-out is non-blocking so HUGINN load cannot stall indexing.
+  - Designed for fast queries across tens of thousands of documents (top-N FTS, hydrate hits only).
 - **Storage**
   - Filesystem as source of truth; sidecars in `.heimdall/docs/`;
     immutable snapshots in `.heimdall/versions/`.

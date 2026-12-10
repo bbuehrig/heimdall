@@ -21,6 +21,9 @@ type Analyzer struct {
 	provider Provider
 	log      *slog.Logger
 
+	// OnDocumentSaved is called after analysis is persisted (e.g. MUNINN reindex).
+	OnDocumentSaved func(*storage.Document)
+
 	cancel   context.CancelFunc
 	wg       sync.WaitGroup
 	inflight sync.Map // doc ID → struct{}, dedupe concurrent analysis
@@ -33,6 +36,17 @@ func NewAnalyzer(cfg core.HuginnConfig, store *storage.Store, provider Provider,
 		provider: provider,
 		log:      log.With("module", "huginn"),
 	}
+}
+
+func (a *Analyzer) notifySaved(id string) {
+	if a.OnDocumentSaved == nil {
+		return
+	}
+	doc, err := a.store.Get(id)
+	if err != nil || doc == nil {
+		return
+	}
+	a.OnDocumentSaved(doc)
 }
 
 func (a *Analyzer) Name() string { return "huginn" }
@@ -181,6 +195,7 @@ func (a *Analyzer) analyzeDocument(ctx context.Context, doc *storage.Document) *
 	if err != nil {
 		result.Error = err.Error()
 		_ = a.store.ApplyAnalysis(doc.ID, result)
+		a.notifySaved(doc.ID)
 		a.log.Warn("media load failed", "id", doc.ID, "err", err)
 		return result
 	}
@@ -193,6 +208,7 @@ func (a *Analyzer) analyzeDocument(ctx context.Context, doc *storage.Document) *
 	if err != nil {
 		result.Error = err.Error()
 		_ = a.store.ApplyAnalysis(doc.ID, result)
+		a.notifySaved(doc.ID)
 		a.log.Warn("analysis failed", "id", doc.ID, "err", err)
 		return result
 	}
@@ -202,6 +218,7 @@ func (a *Analyzer) analyzeDocument(ctx context.Context, doc *storage.Document) *
 		result.Error = err.Error()
 		result.RawResponse = raw
 		_ = a.store.ApplyAnalysis(doc.ID, result)
+		a.notifySaved(doc.ID)
 		return result
 	}
 	parsed.Provider = result.Provider
@@ -224,6 +241,8 @@ func (a *Analyzer) analyzeDocument(ctx context.Context, doc *storage.Document) *
 
 	if err := a.store.ApplyAnalysis(doc.ID, parsed); err != nil {
 		a.log.Warn("persist analysis failed", "id", doc.ID, "err", err)
+	} else {
+		a.notifySaved(doc.ID)
 	}
 	a.log.Info("analyzed", "id", doc.ID, "type", parsed.DocType, "source", media.Source, "took", time.Since(start).String())
 	return parsed

@@ -13,6 +13,7 @@ import (
 
 	"heimdall/internal/core"
 	"heimdall/internal/huginn"
+	"heimdall/internal/muninn"
 	"heimdall/internal/storage"
 	"heimdall/internal/vakt"
 )
@@ -24,6 +25,7 @@ type App struct {
 	store    *storage.Store
 	vakt     *vakt.Watcher
 	huginn   *huginn.Analyzer
+	muninn   *muninn.Service
 	server   *http.Server
 	staticFS fs.FS
 }
@@ -70,14 +72,21 @@ func New(cfg core.Config, log *slog.Logger, staticFS fs.FS) (*App, error) {
 	}
 	analyzer := huginn.NewAnalyzer(cfg.Huginn, store, provider, log)
 
+	search, err := muninn.New(store, log)
+	if err != nil {
+		return nil, fmt.Errorf("muninn: %w", err)
+	}
+
 	a := &App{
 		cfg:      cfg,
 		log:      log,
 		store:    store,
 		vakt:     w,
 		huginn:   analyzer,
+		muninn:   search,
 		staticFS: staticFS,
 	}
+	analyzer.OnDocumentSaved = search.OnDocumentUpdated
 	return a, nil
 }
 
@@ -85,14 +94,25 @@ func (a *App) Run(ctx context.Context) error {
 	if err := a.vakt.Start(ctx); err != nil {
 		return err
 	}
+	if err := a.muninn.Start(ctx); err != nil {
+		return err
+	}
 	if err := a.huginn.Start(ctx); err != nil {
 		return err
 	}
-	a.huginn.ConsumeVakt(ctx, a.vakt.Events())
+
+	huginnEvents := make(chan vakt.Event, 64)
+	muninnEvents := make(chan vakt.Event, 64)
+	go fanOutEvents(ctx, a.vakt.Events(), huginnEvents, muninnEvents)
+	a.huginn.ConsumeVakt(ctx, huginnEvents)
+	a.muninn.ConsumeVakt(ctx, muninnEvents)
 
 	router := core.NewRouter(a.log, core.APIDeps{
 		ListDocuments: func() (any, error) {
 			return a.store.List()
+		},
+		SearchDocuments: func(q string) (any, error) {
+			return a.muninn.Search(q)
 		},
 		GetDocument: func(id string) (any, error) {
 			return a.store.Get(id)
@@ -122,9 +142,13 @@ func (a *App) Run(ctx context.Context) error {
 			return path, ct, nil
 		},
 		DeleteDocument: func(id string) error {
-			return a.store.Delete(id)
+			if err := a.store.Delete(id); err != nil {
+				return err
+			}
+			return a.muninn.Delete(id)
 		},
 		HealthExtra: func() map[string]any {
+			indexed, _ := a.muninn.Count()
 			return map[string]any{
 				"data_dir": a.cfg.DataDir,
 				"watch":    a.store.Root(),
@@ -133,6 +157,10 @@ func (a *App) Run(ctx context.Context) error {
 					"provider":    a.cfg.Huginn.Provider,
 					"model":       a.cfg.Huginn.VisionModel,
 					"correct_ocr": a.cfg.Huginn.CorrectOCR,
+				},
+				"muninn": map[string]any{
+					"indexed": indexed,
+					"path":    a.muninn.Path(),
 				},
 			}
 		},
@@ -147,7 +175,7 @@ func (a *App) Run(ctx context.Context) error {
 
 	errCh := make(chan error, 1)
 	go func() {
-		a.log.Info("heimdall listening", "addr", a.cfg.HTTP.Addr, "claim", "LOCAL DOCUMENT INTELLIGENCE")
+		a.log.Info("heimdall listening", "addr", a.cfg.HTTP.Addr, "claim", "DOCUMENT INTELLIGENCE")
 		err := a.server.ListenAndServe()
 		if err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errCh <- err
@@ -162,9 +190,44 @@ func (a *App) Run(ctx context.Context) error {
 		defer cancel()
 		_ = a.server.Shutdown(shutdownCtx)
 		_ = a.huginn.Stop(shutdownCtx)
+		_ = a.muninn.Stop(shutdownCtx)
 		_ = a.vakt.Stop(shutdownCtx)
 		return nil
 	case err := <-errCh:
 		return err
+	}
+}
+
+func fanOutEvents(ctx context.Context, in <-chan vakt.Event, outs ...chan<- vakt.Event) {
+	defer func() {
+		for _, out := range outs {
+			close(out)
+		}
+	}()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case ev, ok := <-in:
+			if !ok {
+				return
+			}
+			// Deliver independently so a slow consumer (e.g. HUGINN) cannot stall MUNINN.
+			for _, out := range outs {
+				out := out
+				select {
+				case out <- ev:
+				case <-ctx.Done():
+					return
+				default:
+					go func() {
+						select {
+						case out <- ev:
+						case <-ctx.Done():
+						}
+					}()
+				}
+			}
+		}
 	}
 }

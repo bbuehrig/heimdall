@@ -19,6 +19,7 @@ import (
 // APIDeps are handlers wired by the application bootstrap.
 type APIDeps struct {
 	ListDocuments   func() (any, error)
+	SearchDocuments func(q string) (any, error)
 	GetDocument     func(id string) (any, error)
 	ListVersions    func(id string) (any, error)
 	AnalyzeDocument func(ctx context.Context, id string) (any, error)
@@ -40,7 +41,7 @@ func NewRouter(log *slog.Logger, deps APIDeps) http.Handler {
 		payload := map[string]any{
 			"status":  "ok",
 			"service": "heimdall",
-			"claim":   "LOCAL DOCUMENT INTELLIGENCE",
+			"claim":   "DOCUMENT INTELLIGENCE",
 			"version": version.Version,
 		}
 		if deps.HealthExtra != nil {
@@ -58,6 +59,20 @@ func NewRouter(log *slog.Logger, deps APIDeps) http.Handler {
 			return
 		}
 		writeJSON(w, http.StatusOK, docs)
+	})
+
+	r.Get("/api/search", func(w http.ResponseWriter, req *http.Request) {
+		if deps.SearchDocuments == nil {
+			http.Error(w, "search not configured", http.StatusNotImplemented)
+			return
+		}
+		q := req.URL.Query().Get("q")
+		res, err := deps.SearchDocuments(q)
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, res)
 	})
 
 	r.Get("/api/documents/{id}", func(w http.ResponseWriter, req *http.Request) {
