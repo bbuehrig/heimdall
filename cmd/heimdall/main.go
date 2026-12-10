@@ -31,7 +31,7 @@ func main() {
 	}
 
 	log := core.NewLogger(cfg.Log.Level)
-	log.Info("starting", "version", version.Version, "claim", "LOCAL DOCUMENT INTELLIGENCE")
+	log.Info("starting", "version", version.Version, "claim", "DOCUMENT INTELLIGENCE")
 
 	application, err := app.New(cfg, log, web.Dist)
 	if err != nil {

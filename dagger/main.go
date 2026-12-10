@@ -142,7 +142,7 @@ func (m *Heimdall) Build(
 		outputs = outputs.WithFile(outName, built.File(outPath))
 	}
 
-	index := "Heimdall — LOCAL DOCUMENT INTELLIGENCE\n"
+	index := "Heimdall — DOCUMENT INTELLIGENCE\n"
 	index += fmt.Sprintf("version %s\n", appVer)
 	index += fmt.Sprintf("built with Go %s (host %s/%s)\n\n", goVersion, runtime.GOOS, runtime.GOARCH)
 	for _, t := range defaultTargets() {

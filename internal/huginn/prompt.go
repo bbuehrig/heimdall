@@ -1,6 +1,6 @@
 package huginn
 
-const analysisPrompt = `You are HUGINN, the document intelligence engine for Heimdall (LOCAL DOCUMENT INTELLIGENCE).
+const analysisPrompt = `You are HUGINN, the document intelligence engine for Heimdall (DOCUMENT INTELLIGENCE).
 Analyze the given document. Perform OCR if the input is an image or scan.
 Return a single JSON object only. No markdown, no commentary, no bullet lists.
 Use exactly this schema:

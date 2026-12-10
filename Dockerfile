@@ -1,4 +1,4 @@
-# Heimdall — LOCAL DOCUMENT INTELLIGENCE
+# Heimdall — DOCUMENT INTELLIGENCE
 # Multi-stage image for server / NAS-side deployments.
 
 FROM golang:1.27-bookworm AS build

@@ -1,4 +1,4 @@
-# Heimdall — LOCAL DOCUMENT INTELLIGENCE
+# Heimdall — DOCUMENT INTELLIGENCE
 # Prefer Dagger for release builds:
 #   dagger call check --version=0.1.0 export --path=./dist
 
