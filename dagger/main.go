@@ -50,7 +50,7 @@ func (t buildTarget) binaryName() string {
 func goImage(goVersion string) string {
 	v := strings.TrimPrefix(strings.TrimSpace(goVersion), "go")
 	if v == "" {
-		v = "1.25"
+		v = "1.27"
 	}
 	return "golang:" + v + "-bookworm"
 }
@@ -81,9 +81,9 @@ func (m *Heimdall) Test(
 	// Project root (contains go.mod, cmd/, internal/, …)
 	// +defaultPath="."
 	source *dagger.Directory,
-	// Go Docker tag, e.g. "1.25"
+	// Go Docker tag, e.g. "1.27"
 	// +optional
-	// +default="1.25"
+	// +default="1.27"
 	goVersion string,
 ) (string, error) {
 	return m.base(source, goVersion).
@@ -106,9 +106,9 @@ func (m *Heimdall) Build(
 	// Project root (contains go.mod, cmd/, internal/, …)
 	// +defaultPath="."
 	source *dagger.Directory,
-	// Go Docker tag, e.g. "1.25"
+	// Go Docker tag, e.g. "1.27"
 	// +optional
-	// +default="1.25"
+	// +default="1.27"
 	goVersion string,
 	// App semver (no required "v" prefix). Empty → "dev".
 	// +optional
@@ -161,7 +161,7 @@ func (m *Heimdall) Check(
 	source *dagger.Directory,
 	// Go Docker tag
 	// +optional
-	// +default="1.25"
+	// +default="1.27"
 	goVersion string,
 	// App semver (no required "v" prefix). Empty → "dev".
 	// +optional

@@ -2,7 +2,8 @@ package huginn
 
 const analysisPrompt = `You are HUGINN, the document intelligence engine for Heimdall (LOCAL DOCUMENT INTELLIGENCE).
 Analyze the given document. Perform OCR if the input is an image or scan.
-Respond with ONLY valid JSON (no markdown fences) using this schema:
+Return a single JSON object only. No markdown, no commentary, no bullet lists.
+Use exactly this schema:
 
 {
   "doc_type": "invoice|receipt|contract|letter|email|id|other",
@@ -24,7 +25,47 @@ Respond with ONLY valid JSON (no markdown fences) using this schema:
 }
 
 Rules:
+- doc_type MUST be exactly one English enum value from the schema above.
+  Never localize doc_type. Examples: German "Rechnung"/"Faktura" → "invoice";
+  "Quittung"/"Beleg" → "receipt"; "Vertrag" → "contract"; "Brief" → "letter".
+- extracted.vendor = issuer/seller (who created the invoice).
+  extracted.customer = bill-to / recipient (who pays).
+  Do not swap them.
+- title should be short and patterned when possible:
+  invoice: "Rechnung <invoice_number> – <vendor> an <customer>"
+  receipt: "Beleg – <vendor>"
+  Keep title free of filenames and random extra tokens.
+- summary: 1-3 sentences in the document language; do not just repeat the title.
 - Prefer German field values when the document is German.
 - Leave extracted fields empty when unknown.
 - confidence is 0..1 for overall classification quality.
-- full_text must contain as much readable text as possible.`
+- If document text is provided below, set "full_text" to "" (empty). Heimdall keeps the OCR text separately.
+- Do not invent facts that are not supported by the document text.`
+
+// ocrCorrectPrompt repairs noisy OCR without inventing new document content.
+const ocrCorrectPrompt = `You are HUGINN OCR correction for Heimdall.
+You receive noisy OCR text from a scanned document. Repair it.
+
+Return a single JSON object only:
+{"corrected_text":"cleaned full document text"}
+
+Rules:
+- Fix obvious OCR errors (e.g. fiir→für, qualit&→qualité, nalssance→naissance, capcity→capacity).
+- Complete truncated words only when clearly implied by context/layout.
+- Preserve names, dates, numbers and multilingual lines when readable.
+- Do NOT invent clauses, amounts, or identities that are not supported by the OCR text.
+- Do NOT repeat the same line or stamp text.
+- Keep original languages (often DE/EN/FR mixed).
+- No markdown, no commentary.`
+
+// pageOCRPrompt is the vision-LLM fallback when Tesseract is unavailable.
+const pageOCRPrompt = `You are a careful OCR engine. Transcribe EVERY readable word on this page exactly once.
+
+Rules:
+- Output a single JSON object only: {"full_text":"...","language":"de|en|..."}
+- Preserve reading order top-to-bottom, left-to-right.
+- Keep original spelling; do not truncate words (write "Apostille", never "Apostil").
+- Do NOT repeat the same word or line. If a stamp appears once, write it once.
+- Do NOT invent text that is not visible.
+- Include names, dates, numbers, headers and footers.
+- No markdown, no commentary.`

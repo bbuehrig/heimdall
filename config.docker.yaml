@@ -26,10 +26,11 @@ huginn:
   # Host Ollama from Docker Desktop / Linux with host-gateway:
   ollama_url: "http://host.docker.internal:11434"
   # Or bundled compose service: http://ollama:11434
-  vision_model: llava
-  timeout: 120s
+  vision_model: llama3.2-vision:11b
+  timeout: 180s
   max_pages: 5
   workers: 1
+  correct_ocr: false
 
 log:
   level: info

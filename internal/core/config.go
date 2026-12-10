@@ -60,6 +60,8 @@ type HuginnConfig struct {
 	Timeout     Duration `yaml:"timeout"`
 	MaxPages    int      `yaml:"max_pages"`
 	Workers     int      `yaml:"workers"`
+	// CorrectOCR asks the LLM to repair Tesseract/vision OCR text before classification.
+	CorrectOCR bool `yaml:"correct_ocr"`
 }
 
 type LogConfig struct {
@@ -100,10 +102,11 @@ func DefaultConfig() Config {
 			Enabled:     true,
 			Provider:    "ollama",
 			OllamaURL:   "http://127.0.0.1:11434",
-			VisionModel: "llava",
-			Timeout:     Duration(120 * time.Second),
+			VisionModel: "llama3.2-vision:11b",
+			Timeout:     Duration(180 * time.Second),
 			MaxPages:    5,
 			Workers:     1,
+			CorrectOCR:  false,
 		},
 		Log: LogConfig{
 			Level: "info",

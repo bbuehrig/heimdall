@@ -27,11 +27,14 @@ huginn:
   enabled: true
   provider: ollama
   ollama_url: "http://127.0.0.1:11434"
-  # Vision model for OCR + classification, e.g. llava, llama3.2-vision, qwen2.5vl
-  vision_model: llava
-  timeout: 120s
+  # Vision model for OCR + classification (verified: llama3.2-vision:11b)
+  # Alternatives: llava (weaker OCR), qwen2.5vl
+  vision_model: llama3.2-vision:11b
+  timeout: 180s
   max_pages: 5
   workers: 1
+  # Optional: LLM cleans Tesseract/vision OCR before classification (slower, better text)
+  correct_ocr: false
 
 log:
   level: info

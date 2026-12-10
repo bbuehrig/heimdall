@@ -6,7 +6,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
+	"unicode"
 
 	"heimdall/internal/storage"
 )
@@ -16,6 +18,7 @@ type mediaPayload struct {
 	Text         string
 	ImagesBase64 []string
 	MIMETypes    []string
+	Source       string // pdf-text | pdf-ocr | pdf-vision | image | image-ocr | text
 }
 
 func loadMedia(path string, maxPages int) (*mediaPayload, error) {
@@ -25,6 +28,9 @@ func loadMedia(path string, maxPages int) (*mediaPayload, error) {
 		b, err := os.ReadFile(path)
 		if err != nil {
 			return nil, err
+		}
+		if text, err := ocrImageFile(path); err == nil && usablePDFText(text) {
+			return &mediaPayload{Kind: "text", Text: text, Source: "image-ocr"}, nil
 		}
 		mime := "image/png"
 		switch ext {
@@ -41,6 +47,7 @@ func loadMedia(path string, maxPages int) (*mediaPayload, error) {
 			Kind:         "image",
 			ImagesBase64: []string{base64.StdEncoding.EncodeToString(b)},
 			MIMETypes:    []string{mime},
+			Source:       "image",
 		}, nil
 
 	case ".txt", ".md", ".csv", ".eml":
@@ -48,29 +55,66 @@ func loadMedia(path string, maxPages int) (*mediaPayload, error) {
 		if err != nil {
 			return nil, err
 		}
-		// cap very large text inputs
 		text := string(b)
 		if len(text) > 80_000 {
 			text = text[:80_000] + "\n…[truncated]"
 		}
-		return &mediaPayload{Kind: "text", Text: text}, nil
+		return &mediaPayload{Kind: "text", Text: text, Source: "text"}, nil
 
 	case ".pdf":
-		images, err := renderPDFPages(path, maxPages)
+		if text, ok := extractPDFText(path); ok {
+			return &mediaPayload{Kind: "text", Text: text, Source: "pdf-text"}, nil
+		}
+		pageFiles, cleanup, err := renderPDFPageFiles(path, maxPages)
 		if err != nil {
 			return nil, err
 		}
-		if len(images) == 0 {
+		defer cleanup()
+		if len(pageFiles) == 0 {
 			return nil, fmt.Errorf("pdf produced no pages")
 		}
-		mimes := make([]string, len(images))
-		for i := range mimes {
-			mimes[i] = "image/png"
+
+		// Prefer classical OCR for scans (much more reliable than vision LLMs).
+		if _, ok := tesseractAvailable(); ok {
+			parts := make([]string, 0, len(pageFiles))
+			for i, pf := range pageFiles {
+				text, err := ocrImageFile(pf)
+				if err != nil {
+					parts = nil
+					break
+				}
+				if len(pageFiles) > 1 {
+					parts = append(parts, fmt.Sprintf("--- page %d ---\n%s", i+1, text))
+				} else {
+					parts = append(parts, text)
+				}
+			}
+			if len(parts) > 0 {
+				combined := strings.TrimSpace(strings.Join(parts, "\n\n"))
+				if usablePDFText(combined) {
+					if len(combined) > 80_000 {
+						combined = combined[:80_000] + "\n…[truncated]"
+					}
+					return &mediaPayload{Kind: "text", Text: combined, Source: "pdf-ocr"}, nil
+				}
+			}
+		}
+
+		images := make([]string, 0, len(pageFiles))
+		mimes := make([]string, 0, len(pageFiles))
+		for _, pf := range pageFiles {
+			b, err := os.ReadFile(pf)
+			if err != nil {
+				return nil, err
+			}
+			images = append(images, base64.StdEncoding.EncodeToString(b))
+			mimes = append(mimes, "image/png")
 		}
 		return &mediaPayload{
 			Kind:         "image",
 			ImagesBase64: images,
 			MIMETypes:    mimes,
+			Source:       "pdf-vision",
 		}, nil
 
 	default:
@@ -84,43 +128,83 @@ func loadMedia(path string, maxPages int) (*mediaPayload, error) {
 	}
 }
 
-// renderPDFPages uses pdftoppm (poppler) when available.
-func renderPDFPages(path string, maxPages int) ([]string, error) {
+// extractPDFText uses pdftotext when available. Returns false when the PDF
+// looks like a scan (too little extractable text).
+func extractPDFText(path string) (string, bool) {
+	if _, err := exec.LookPath("pdftotext"); err != nil {
+		return "", false
+	}
+	cmd := exec.Command("pdftotext", "-layout", "-enc", "UTF-8", path, "-")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return "", false
+	}
+	text := strings.TrimSpace(string(out))
+	if usablePDFText(text) {
+		if len(text) > 80_000 {
+			text = text[:80_000] + "\n…[truncated]"
+		}
+		return text, true
+	}
+	return "", false
+}
+
+func usablePDFText(text string) bool {
+	letters := 0
+	for _, r := range text {
+		if unicode.IsLetter(r) {
+			letters++
+			if letters >= 40 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// renderPDFPageFiles renders PDF pages to PNG files.
+// Caller must invoke cleanup when done.
+func renderPDFPageFiles(path string, maxPages int) (files []string, cleanup func(), err error) {
 	if maxPages <= 0 {
 		maxPages = 5
 	}
 	if _, err := exec.LookPath("pdftoppm"); err != nil {
-		return nil, fmt.Errorf("PDF analysis requires pdftoppm (poppler); install it or convert pages to images")
+		return nil, nil, fmt.Errorf("PDF analysis requires pdftoppm (poppler); install it or convert pages to images")
 	}
 
 	tmp, err := os.MkdirTemp("", "heimdall-pdf-*")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	defer os.RemoveAll(tmp)
+	cleanup = func() { _ = os.RemoveAll(tmp) }
 
 	prefix := filepath.Join(tmp, "page")
-	cmd := exec.Command("pdftoppm", "-png", "-f", "1", "-l", fmt.Sprintf("%d", maxPages), "-r", "150", path, prefix)
+	// Bound longest edge so huge scanned point sizes stay manageable.
+	const maxEdgePx = 2200
+	cmd := exec.Command(
+		"pdftoppm",
+		"-png",
+		"-f", "1",
+		"-l", fmt.Sprintf("%d", maxPages),
+		"-scale-to", fmt.Sprintf("%d", maxEdgePx),
+		path,
+		prefix,
+	)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		return nil, fmt.Errorf("pdftoppm: %w (%s)", err, truncate(string(out), 300))
+		cleanup()
+		return nil, nil, fmt.Errorf("pdftoppm: %w (%s)", err, truncate(string(out), 300))
 	}
 
 	entries, err := filepath.Glob(prefix + "*.png")
 	if err != nil {
-		return nil, err
+		cleanup()
+		return nil, nil, err
 	}
 	if len(entries) == 0 {
-		return nil, fmt.Errorf("pdftoppm produced no png files")
+		cleanup()
+		return nil, nil, fmt.Errorf("pdftoppm produced no png files")
 	}
-
-	images := make([]string, 0, len(entries))
-	for _, e := range entries {
-		b, err := os.ReadFile(e)
-		if err != nil {
-			return nil, err
-		}
-		images = append(images, base64.StdEncoding.EncodeToString(b))
-	}
-	return images, nil
+	sort.Strings(entries)
+	return entries, cleanup, nil
 }

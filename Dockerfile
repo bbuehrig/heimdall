@@ -1,7 +1,7 @@
 # Heimdall — LOCAL DOCUMENT INTELLIGENCE
 # Multi-stage image for server / NAS-side deployments.
 
-FROM golang:1.25-bookworm AS build
+FROM golang:1.27-bookworm AS build
 WORKDIR /src
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local
 
@@ -14,7 +14,7 @@ RUN go build -trimpath -ldflags="-s -w -X heimdall/internal/version.Version=${VE
 
 FROM debian:bookworm-slim
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends ca-certificates poppler-utils \
+  && apt-get install -y --no-install-recommends ca-certificates poppler-utils tesseract-ocr tesseract-ocr-deu tesseract-ocr-eng \
   && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

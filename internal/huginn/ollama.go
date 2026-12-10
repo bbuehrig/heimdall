@@ -32,10 +32,11 @@ func (o *OllamaProvider) Name() string  { return "ollama" }
 func (o *OllamaProvider) Model() string { return o.model }
 
 type ollamaGenerateRequest struct {
-	Model   string   `json:"model"`
-	Prompt  string   `json:"prompt"`
-	Images  []string `json:"images,omitempty"`
-	Stream  bool     `json:"stream"`
+	Model   string         `json:"model"`
+	Prompt  string         `json:"prompt"`
+	Images  []string       `json:"images,omitempty"`
+	Format  string         `json:"format,omitempty"` // "json" steers structured output
+	Stream  bool           `json:"stream"`
 	Options map[string]any `json:"options,omitempty"`
 }
 
@@ -49,6 +50,7 @@ func (o *OllamaProvider) AnalyzeVision(ctx context.Context, req VisionRequest) (
 		Model:  o.model,
 		Prompt: req.Prompt,
 		Images: req.ImagesBase64,
+		Format: "json",
 		Stream: false,
 		Options: map[string]any{
 			"temperature": 0.1,
@@ -65,6 +67,7 @@ func (o *OllamaProvider) AnalyzeText(ctx context.Context, req TextRequest) (stri
 	body := ollamaGenerateRequest{
 		Model:  o.model,
 		Prompt: prompt,
+		Format: "json",
 		Stream: false,
 		Options: map[string]any{
 			"temperature": 0.1,

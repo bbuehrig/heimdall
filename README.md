@@ -22,7 +22,7 @@ Brand assets (core + modules): [`brand/`](./brand/).
 
 ## Requirements
 
-- Go 1.25+ (local development)
+- Go 1.27+ (local development)
 - Optional: [Ollama](https://ollama.com) for HUGINN analysis
 - Optional: Poppler (`pdftoppm`) for PDF → image OCR
 - Optional: [Dagger](https://dagger.io) CLI for reproducible builds/CI
@@ -96,16 +96,26 @@ Start the daemon (Desktop app or `ollama serve`). API default: `http://127.0.0.1
 
 ### 2. Pull a vision model
 
-OCR + classification need a **vision** (multimodal) model:
+OCR + classification need a **vision** (multimodal) model. Verified default:
 
 ```bash
-ollama pull llava
-# alternatives:
-# ollama pull llama3.2-vision
-# ollama pull qwen2.5vl
+ollama serve   # if not already running
+ollama pull llama3.2-vision:11b
 ```
 
+| Model | Notes |
+|-------|--------|
+| `llama3.2-vision:11b` | **Recommended** — strong German invoice OCR on Apple Silicon |
+| `llava` | Works, but weaker field extraction / more hallucination |
+| `qwen2.5vl` | Good alternative for vision OCR |
+
 List local models: `ollama list`.
+
+Quick verify script:
+
+```bash
+./scripts/verify-ollama.sh
+```
 
 ### 3. Configure Heimdall
 
@@ -116,8 +126,8 @@ huginn:
   enabled: true
   provider: ollama
   ollama_url: "http://127.0.0.1:11434"
-  vision_model: llava
-  timeout: 120s
+  vision_model: llama3.2-vision:11b
+  timeout: 180s
   max_pages: 5
   workers: 1
 ```
@@ -133,7 +143,26 @@ brew install poppler
 sudo apt-get install -y poppler-utils
 ```
 
-The Docker image already includes Poppler.
+The Docker image already includes Poppler (`pdftotext` + `pdftoppm`).
+
+HUGINN PDF pipeline:
+
+1. **Digital PDFs** — extract text with `pdftotext` (fast, accurate)
+2. **Scans** — render with `pdftoppm -scale-to 2200`, then **Tesseract OCR** (`deu+eng` when installed)
+3. **Fallback** — if Tesseract is missing, page-by-page vision OCR, then LLM classification
+
+```bash
+brew install tesseract tesseract-lang   # strongly recommended for scanned PDFs
+```
+
+Optional LLM OCR polish (fixes `fiir`→`für`, truncated words, etc.):
+
+```yaml
+huginn:
+  correct_ocr: true
+```
+
+When enabled, HUGINN runs Tesseract/vision OCR first, then asks the local LLM to correct the text before classification. Digital `pdftotext` results are left unchanged.
 
 ### Other clients later
 

@@ -108,9 +108,10 @@ func (a *App) Run(ctx context.Context) error {
 				"data_dir": a.cfg.DataDir,
 				"watch":    a.store.Root(),
 				"huginn": map[string]any{
-					"enabled":  a.cfg.Huginn.Enabled,
-					"provider": a.cfg.Huginn.Provider,
-					"model":    a.cfg.Huginn.VisionModel,
+					"enabled":     a.cfg.Huginn.Enabled,
+					"provider":    a.cfg.Huginn.Provider,
+					"model":       a.cfg.Huginn.VisionModel,
+					"correct_ocr": a.cfg.Huginn.CorrectOCR,
 				},
 			}
 		},

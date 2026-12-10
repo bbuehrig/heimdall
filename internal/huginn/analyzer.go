@@ -2,8 +2,10 @@ package huginn
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -19,8 +21,9 @@ type Analyzer struct {
 	provider Provider
 	log      *slog.Logger
 
-	cancel context.CancelFunc
-	wg     sync.WaitGroup
+	cancel   context.CancelFunc
+	wg       sync.WaitGroup
+	inflight sync.Map // doc ID → struct{}, dedupe concurrent analysis
 }
 
 func NewAnalyzer(cfg core.HuginnConfig, store *storage.Store, provider Provider, log *slog.Logger) *Analyzer {
@@ -151,6 +154,19 @@ type errNotFound struct{}
 func (errNotFound) Error() string { return "document not found" }
 
 func (a *Analyzer) analyzeDocument(ctx context.Context, doc *storage.Document) *storage.AnalysisResult {
+	if _, loaded := a.inflight.LoadOrStore(doc.ID, struct{}{}); loaded {
+		a.log.Debug("skip duplicate analysis", "id", doc.ID)
+		if existing, err := a.store.Get(doc.ID); err == nil && existing != nil && existing.Analysis != nil {
+			return existing.Analysis
+		}
+		return &storage.AnalysisResult{
+			Provider: a.provider.Name(),
+			Model:    a.provider.Model(),
+			Error:    "analysis already in progress",
+		}
+	}
+	defer a.inflight.Delete(doc.ID)
+
 	start := time.Now()
 	path := a.store.AbsPath(doc.RelativePath)
 	a.log.Info("analyzing", "id", doc.ID, "path", doc.RelativePath)
@@ -169,20 +185,11 @@ func (a *Analyzer) analyzeDocument(ctx context.Context, doc *storage.Document) *
 		return result
 	}
 
-	var raw string
-	switch media.Kind {
-	case "image":
-		raw, err = a.provider.AnalyzeVision(ctx, VisionRequest{
-			Prompt:       analysisPrompt,
-			ImagesBase64: media.ImagesBase64,
-			MIMETypes:    media.MIMETypes,
-		})
-	default:
-		raw, err = a.provider.AnalyzeText(ctx, TextRequest{
-			Prompt: analysisPrompt + "\nFilename: " + filepath.Base(path),
-			Body:   media.Text,
-		})
+	if media.Kind == "text" {
+		media.Text = a.maybeCorrectOCR(ctx, media)
 	}
+
+	raw, err := a.runAnalysis(ctx, path, media)
 	if err != nil {
 		result.Error = err.Error()
 		_ = a.store.ApplyAnalysis(doc.ID, result)
@@ -200,14 +207,123 @@ func (a *Analyzer) analyzeDocument(ctx context.Context, doc *storage.Document) *
 	parsed.Provider = result.Provider
 	parsed.Model = result.Model
 	parsed.AnalyzedAt = result.AnalyzedAt
+	// Prefer authoritative extracted/OCR text over model-rewritten full_text.
+	if media.Kind == "text" && strings.TrimSpace(media.Text) != "" {
+		parsed.FullText = media.Text
+		if parsed.Error != "" {
+			// Classification JSON may be truncated; keep OCR text anyway.
+			parsed.Error = ""
+			if parsed.DocType == "" {
+				parsed.DocType = "other"
+			}
+		}
+	}
 	if parsed.Error != "" {
-		// keep partial data but flag for retry optionally
 		a.log.Warn("partial parse", "id", doc.ID, "err", parsed.Error)
 	}
 
 	if err := a.store.ApplyAnalysis(doc.ID, parsed); err != nil {
 		a.log.Warn("persist analysis failed", "id", doc.ID, "err", err)
 	}
-	a.log.Info("analyzed", "id", doc.ID, "type", parsed.DocType, "took", time.Since(start).String())
+	a.log.Info("analyzed", "id", doc.ID, "type", parsed.DocType, "source", media.Source, "took", time.Since(start).String())
 	return parsed
+}
+
+func (a *Analyzer) runAnalysis(ctx context.Context, path string, media *mediaPayload) (string, error) {
+	switch media.Kind {
+	case "image":
+		return a.analyzeImages(ctx, path, media)
+	default:
+		return a.provider.AnalyzeText(ctx, TextRequest{
+			Prompt: analysisPrompt + "\nFilename: " + filepath.Base(path),
+			Body:   media.Text,
+		})
+	}
+}
+
+// analyzeImages always does OCR first (vision fallback), then classifies from text.
+// llama3.2-vision accepts only one image per request, so pages are OCR'd separately.
+func (a *Analyzer) analyzeImages(ctx context.Context, path string, media *mediaPayload) (string, error) {
+	images := media.ImagesBase64
+	if len(images) == 0 {
+		return "", fmt.Errorf("no images to analyze")
+	}
+
+	a.log.Info("vision OCR fallback", "path", filepath.Base(path), "pages", len(images))
+	pageTexts := make([]string, 0, len(images))
+	for i, img := range images {
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		default:
+		}
+		mime := "image/png"
+		if i < len(media.MIMETypes) && media.MIMETypes[i] != "" {
+			mime = media.MIMETypes[i]
+		}
+		raw, err := a.provider.AnalyzeVision(ctx, VisionRequest{
+			Prompt:       pageOCRPrompt,
+			ImagesBase64: []string{img},
+			MIMETypes:    []string{mime},
+		})
+		if err != nil {
+			return "", fmt.Errorf("page %d OCR: %w", i+1, err)
+		}
+		pageText := cleanupOCRText(raw)
+		if parsed, err := parseAnalysis(raw); err == nil && parsed != nil && parsed.FullText != "" {
+			pageText = cleanupOCRText(parsed.FullText)
+		} else if ft := extractFullTextLoose(raw); ft != "" {
+			pageText = cleanupOCRText(ft)
+		}
+		if len(images) > 1 {
+			pageTexts = append(pageTexts, fmt.Sprintf("--- page %d ---\n%s", i+1, strings.TrimSpace(pageText)))
+		} else {
+			pageTexts = append(pageTexts, strings.TrimSpace(pageText))
+		}
+	}
+
+	combined := strings.Join(pageTexts, "\n\n")
+	media.Text = combined
+	media.Kind = "text"
+	media.Source = "pdf-vision"
+	media.Text = a.maybeCorrectOCR(ctx, media)
+	return a.provider.AnalyzeText(ctx, TextRequest{
+		Prompt: analysisPrompt + "\nFilename: " + filepath.Base(path) + "\nNote: text was OCR'd from a scanned document.",
+		Body:   media.Text,
+	})
+}
+
+func (a *Analyzer) maybeCorrectOCR(ctx context.Context, media *mediaPayload) string {
+	text := strings.TrimSpace(media.Text)
+	if !a.cfg.CorrectOCR || text == "" || !isOCRSource(media.Source) {
+		return media.Text
+	}
+	a.log.Info("correcting OCR with LLM", "source", media.Source, "chars", len(text))
+	raw, err := a.provider.AnalyzeText(ctx, TextRequest{
+		Prompt: ocrCorrectPrompt,
+		Body:   text,
+	})
+	if err != nil {
+		a.log.Warn("OCR correction failed, keeping raw OCR", "err", err)
+		return media.Text
+	}
+	corrected := extractCorrectedText(raw)
+	if corrected == "" {
+		a.log.Warn("OCR correction returned empty, keeping raw OCR")
+		return media.Text
+	}
+	media.Source = media.Source + "+correct"
+	return cleanupOCRText(corrected)
+}
+
+func isOCRSource(source string) bool {
+	switch {
+	case strings.HasPrefix(source, "pdf-ocr"),
+		strings.HasPrefix(source, "image-ocr"),
+		strings.HasPrefix(source, "pdf-vision"),
+		source == "image":
+		return true
+	default:
+		return false
+	}
 }
