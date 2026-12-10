@@ -6,6 +6,8 @@ Current version: see `internal/version/version.go`.
 
 ### 0.1.0 – Initial Heimdall core
 
+- **Brand**
+  - Logo set in `brand/` for Heimdall, VAKT, HUGINN, MUNINN, and BIFROST.
 - **Heimdall core**
   - Local-first document intelligence service with embedded web UI.
   - Claim: **LOCAL DOCUMENT INTELLIGENCE**.

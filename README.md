@@ -2,7 +2,13 @@
 
 **LOCAL DOCUMENT INTELLIGENCE**
 
+<p align="center">
+  <img src="brand/heimdall-logo.jpg" alt="Heimdall logo" width="280" />
+</p>
+
 Heimdall is a local-first document intelligence system. Documents stay on the filesystem (local disk or NAS). Heimdall watches folders, versions files, and analyzes them with a local vision LLM.
+
+Brand assets (core + modules): [`brand/`](./brand/).
 
 ## Modules
 
