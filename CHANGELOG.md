@@ -12,8 +12,13 @@ Current version: see `internal/version/version.go`.
 - **Heimdall core**
   - Local-first document intelligence service with embedded web UI.
   - Claim: **LOCAL DOCUMENT INTELLIGENCE**.
-  - HTTP API for health, documents, versions, and on-demand analysis.
+  - HTTP API for health, documents, versions, file open, and on-demand analysis.
   - Version flag (`-version`) and version field on `/api/health`.
+  - Web UI: Heimdall logo, file-type icons, click-to-open files, slide-in data drawer
+    (outside click / Escape closes), document delete with confirmation.
+  - UI poll every 8s only re-renders the document list when content actually changed
+    (new/updated/deleted docs, analysis status, titles) — no flicker on idle watches.
+  - `DELETE /api/documents/{id}` removes working copy, sidecar and versions.
 - **VAKT**
   - Directory watching via fsnotify + polling (NAS-friendly), including subfolders.
   - Automatic ingest and content-hash versioning under `.heimdall/`.

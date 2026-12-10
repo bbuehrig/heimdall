@@ -103,6 +103,27 @@ func (a *App) Run(ctx context.Context) error {
 		AnalyzeDocument: func(ctx context.Context, id string) (any, error) {
 			return a.huginn.AnalyzeNow(ctx, id)
 		},
+		OpenDocument: func(id string) (string, string, error) {
+			doc, err := a.store.Get(id)
+			if err != nil {
+				return "", "", err
+			}
+			if doc == nil {
+				return "", "", huginn.ErrNotFound
+			}
+			path := a.store.AbsPath(doc.RelativePath)
+			if _, err := os.Stat(path); err != nil {
+				return "", "", err
+			}
+			ct := doc.ContentType
+			if ct == "" {
+				ct = "application/octet-stream"
+			}
+			return path, ct, nil
+		},
+		DeleteDocument: func(id string) error {
+			return a.store.Delete(id)
+		},
 		HealthExtra: func() map[string]any {
 			return map[string]any{
 				"data_dir": a.cfg.DataDir,

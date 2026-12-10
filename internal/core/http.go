@@ -3,9 +3,11 @@ package core
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"path/filepath"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -16,12 +18,14 @@ import (
 
 // APIDeps are handlers wired by the application bootstrap.
 type APIDeps struct {
-	ListDocuments    func() (any, error)
-	GetDocument      func(id string) (any, error)
-	ListVersions     func(id string) (any, error)
-	AnalyzeDocument  func(ctx context.Context, id string) (any, error)
-	HealthExtra      func() map[string]any
-	Static           fs.FS
+	ListDocuments   func() (any, error)
+	GetDocument     func(id string) (any, error)
+	ListVersions    func(id string) (any, error)
+	AnalyzeDocument func(ctx context.Context, id string) (any, error)
+	OpenDocument    func(id string) (path string, contentType string, err error)
+	DeleteDocument  func(id string) error
+	HealthExtra     func() map[string]any
+	Static          fs.FS
 }
 
 func NewRouter(log *slog.Logger, deps APIDeps) http.Handler {
@@ -88,6 +92,37 @@ func NewRouter(log *slog.Logger, deps APIDeps) http.Handler {
 			return
 		}
 		writeJSON(w, http.StatusOK, res)
+	})
+
+	r.Get("/api/documents/{id}/file", func(w http.ResponseWriter, req *http.Request) {
+		if deps.OpenDocument == nil {
+			http.NotFound(w, req)
+			return
+		}
+		id := chi.URLParam(req, "id")
+		path, contentType, err := deps.OpenDocument(id)
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		if contentType != "" {
+			w.Header().Set("Content-Type", contentType)
+		}
+		w.Header().Set("Content-Disposition", fmt.Sprintf("inline; filename=%q", filepath.Base(path)))
+		http.ServeFile(w, req, path)
+	})
+
+	r.Delete("/api/documents/{id}", func(w http.ResponseWriter, req *http.Request) {
+		if deps.DeleteDocument == nil {
+			http.Error(w, "delete not configured", http.StatusNotImplemented)
+			return
+		}
+		id := chi.URLParam(req, "id")
+		if err := deps.DeleteDocument(id); err != nil {
+			writeErr(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"deleted": true, "id": id})
 	})
 
 	if deps.Static != nil {

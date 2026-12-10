@@ -439,3 +439,29 @@ func (s *Store) PendingAnalysis() ([]Document, error) {
 	}
 	return out, nil
 }
+
+// Delete removes the working copy, sidecar metadata and version snapshots.
+func (s *Store) Delete(id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	doc, err := s.readDocUnlocked(id)
+	if err != nil {
+		return err
+	}
+	if doc == nil {
+		return fmt.Errorf("document not found")
+	}
+
+	abs := s.AbsPath(doc.RelativePath)
+	if err := os.Remove(abs); err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("remove file: %w", err)
+	}
+	if err := os.Remove(s.docPath(id)); err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("remove sidecar: %w", err)
+	}
+	if err := os.RemoveAll(s.versionDir(id)); err != nil {
+		return fmt.Errorf("remove versions: %w", err)
+	}
+	return nil
+}

@@ -186,7 +186,9 @@ Vision OCR today: images, PDFs (via Poppler), plain text. Other office binaries 
 - `GET /api/documents`
 - `GET /api/documents/{id}`
 - `GET /api/documents/{id}/versions`
+- `GET /api/documents/{id}/file`
 - `POST /api/documents/{id}/analyze`
+- `DELETE /api/documents/{id}`
 
 ## Layout on disk
 

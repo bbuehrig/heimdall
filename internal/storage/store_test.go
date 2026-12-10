@@ -55,4 +55,18 @@ func TestIngestAndVersion(t *testing.T) {
 	if len(versions) != 2 {
 		t.Fatalf("expected 2 snapshot files, got %d", len(versions))
 	}
+
+	if err := store.Delete(doc.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("expected working copy removed")
+	}
+	gone, err := store.Get(doc.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gone != nil {
+		t.Fatal("expected sidecar removed")
+	}
 }
