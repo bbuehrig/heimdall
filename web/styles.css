@@ -99,8 +99,44 @@ main {
 }
 
 .toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 1.25rem;
   margin-bottom: 1.15rem;
   animation: rise 600ms var(--ease) both;
+}
+
+.view-nav {
+  display: inline-flex;
+  gap: 0.35rem;
+  padding: 0.25rem;
+  border: 1px solid var(--line);
+  border-radius: 0.85rem;
+  background: rgba(255, 252, 245, 0.72);
+  flex-shrink: 0;
+}
+
+.nav-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0.65rem;
+  padding: 0.45rem 0.85rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.nav-btn:hover {
+  color: var(--ink);
+  border-color: transparent;
+  background: rgba(31, 111, 91, 0.06);
+}
+
+.nav-btn.is-active {
+  color: var(--ink);
+  background: rgba(31, 111, 91, 0.12);
+  border-color: rgba(31, 111, 91, 0.22);
 }
 
 .section-title {
@@ -167,6 +203,173 @@ button:active {
   cursor: pointer;
   transition: transform 180ms var(--ease), border-color 180ms ease, box-shadow 180ms ease;
   animation: rise 520ms var(--ease) both;
+}
+
+.folder-chrome {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  margin: 0 0 0.9rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.95rem;
+  background: rgba(255, 252, 245, 0.72);
+  animation: rise 480ms var(--ease) both;
+}
+
+.folder-chrome[hidden] {
+  display: none;
+}
+
+.breadcrumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem 0.15rem;
+  min-width: 0;
+}
+
+.crumb {
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  padding: 0.25rem 0.45rem;
+  border-radius: 0.45rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.crumb:hover {
+  color: var(--ink);
+  background: rgba(31, 111, 91, 0.08);
+  border-color: transparent;
+}
+
+.crumb.is-current {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.crumb-sep {
+  color: var(--muted);
+  opacity: 0.55;
+  user-select: none;
+}
+
+.folder-mode-nav {
+  display: inline-flex;
+  gap: 0.25rem;
+  padding: 0.2rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: rgba(247, 243, 234, 0.7);
+  flex-shrink: 0;
+}
+
+.folder-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 0.7rem;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+  padding: 0.8rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: rgba(255, 252, 245, 0.72);
+  box-shadow: none;
+  color: var(--ink);
+  cursor: pointer;
+  animation: rise 520ms var(--ease) both;
+  transition: border-color 160ms ease, background 160ms ease;
+}
+
+.folder-row:hover,
+.folder-row.is-selected {
+  border-color: rgba(31, 111, 91, 0.35);
+  background: rgba(31, 111, 91, 0.06);
+}
+
+.folder-row.is-up {
+  border-style: dashed;
+}
+
+.folder-enter {
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+}
+
+.type-icon.kind-folder {
+  color: var(--accent-2);
+  background: rgba(196, 107, 47, 0.12);
+}
+
+.folder-main {
+  min-width: 0;
+  display: grid;
+  gap: 0.15rem;
+}
+
+.folder-name {
+  font-family: var(--font-display);
+  font-size: 1.02rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.list.is-folders {
+  gap: 0.45rem;
+}
+
+.list.is-columns {
+  display: block;
+}
+
+.miller {
+  display: flex;
+  gap: 0.65rem;
+  overflow-x: auto;
+  padding-bottom: 0.35rem;
+  scroll-behavior: smooth;
+}
+
+.miller-pane {
+  flex: 0 0 min(280px, 78vw);
+  max-height: min(62vh, 560px);
+  overflow: auto;
+  display: grid;
+  gap: 0.4rem;
+  align-content: start;
+  padding: 0.55rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: rgba(255, 252, 245, 0.55);
+  animation: rise 480ms var(--ease) both;
+}
+
+.miller-pane .folder-row.is-compact,
+.miller-pane .doc-row.is-compact {
+  padding: 0.65rem 0.7rem;
+  border-radius: 0.75rem;
+  box-shadow: none;
+}
+
+.miller-pane .doc-row.is-compact {
+  grid-template-columns: auto 1fr auto;
+}
+
+.miller-pane .doc-row.is-compact .type-icon,
+.miller-pane .folder-row.is-compact .type-icon {
+  width: 2.4rem;
+  min-height: 2.35rem;
+}
+
+.miller-pane .folder-name,
+.miller-pane .doc-main h3 {
+  font-size: 0.95rem;
 }
 
 .doc-row:hover {
@@ -378,6 +581,16 @@ button:active {
   .top, main { padding-left: 1rem; padding-right: 1rem; }
   .header-actions { flex-direction: column; align-items: flex-end; gap: 0.45rem; }
   .status { max-width: 12rem; font-size: 0.75rem; }
+  .toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .view-nav { align-self: flex-start; }
+  .folder-chrome {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .folder-mode-nav { align-self: flex-start; }
   .doc-row {
     grid-template-columns: auto 1fr auto;
     grid-template-areas:

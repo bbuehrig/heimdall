@@ -16,6 +16,8 @@ Current version: see `internal/version/version.go`.
   - Version flag (`-version`) and version field on `/api/health`.
   - Web UI: Heimdall logo, file-type icons, click-to-open files, slide-in data drawer
     (outside click / Escape closes), document delete with confirmation.
+  - Views: **Aktivität** (chronological stream) and **Ordner** (single-folder browse with
+    breadcrumbs from on-disk `relative_path`, plus optional **Spalten** / Miller columns).
   - UI poll every 8s only re-renders the document list when content actually changed
     (new/updated/deleted docs, analysis status, titles) — no flicker on idle watches.
   - `DELETE /api/documents/{id}` removes working copy, sidecar and versions.

@@ -139,6 +139,16 @@ function openDocumentFile(id) {
 
 let lastHealthText = "";
 let lastDocsSignature = "";
+let cachedDocs = [];
+let currentView = "stream";
+let folderMode = "browse"; // browse = one folder; columns = Miller columns
+let currentFolderPath = "";
+
+const viewCopy = {
+  stream: "Neueste Dokumente chronologisch. Klick öffnet die Datei, das Info-Icon die Metadaten.",
+  folders:
+    "Nur der aktuelle Ordner – wie auf dem Laufwerk. Alternative: Spalten zeigen den Pfad nebeneinander.",
+};
 
 function docsSignature(docs) {
   if (!docs || docs.length === 0) return "empty";
@@ -156,6 +166,348 @@ function docsSignature(docs) {
       ].join(":")
     )
     .join("|");
+}
+
+function splitPath(rel) {
+  return String(rel || "")
+    .replaceAll("\\", "/")
+    .split("/")
+    .map((p) => p.trim())
+    .filter(Boolean);
+}
+
+function buildFolderTree(docs) {
+  const root = { name: "", path: "", folders: new Map(), files: [] };
+  for (const doc of docs || []) {
+    const parts = splitPath(doc.relative_path || doc.file_name);
+    if (parts.length === 0) {
+      root.files.push(doc);
+      continue;
+    }
+    let node = root;
+    for (let i = 0; i < parts.length - 1; i++) {
+      const name = parts[i];
+      const path = parts.slice(0, i + 1).join("/");
+      if (!node.folders.has(name)) {
+        node.folders.set(name, { name, path, folders: new Map(), files: [] });
+      }
+      node = node.folders.get(name);
+    }
+    node.files.push(doc);
+  }
+  return root;
+}
+
+function folderGlyph(open) {
+  if (open) {
+    return `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3.5 9.5h17l-1.2 8.2a1.5 1.5 0 0 1-1.5 1.3H6.2a1.5 1.5 0 0 1-1.5-1.3L3.5 9.5z" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M3.5 9.5l1.3-4.2A1.5 1.5 0 0 1 6.2 4.2h3.1c.5 0 1 .3 1.3.7L12 7h7.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`;
+  }
+  return `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3.5 7.5v11a1.5 1.5 0 0 0 1.5 1.5h14a1.5 1.5 0 0 0 1.5-1.5v-9A1.5 1.5 0 0 0 19 8H12l-1.7-1.8A1.5 1.5 0 0 0 9.2 5.5H5A1.5 1.5 0 0 0 3.5 7v.5z" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>`;
+}
+
+function enterGlyph() {
+  return `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+}
+
+function createDocRow(doc, { index = 0, showPath = true, compact = false } = {}) {
+  const row = document.createElement("article");
+  row.className = compact ? "doc-row is-compact" : "doc-row";
+  row.dataset.docId = doc.id;
+  row.tabIndex = 0;
+  row.style.animationDelay = `${Math.min(index, 12) * 30}ms`;
+  const title = doc.title || doc.file_name;
+  const ext = fileExt(doc.file_name || doc.relative_path);
+  const kind = fileKind(ext);
+  const badge = doc.needs_analyze
+    ? `<span class="badge pending">pending</span>`
+    : `<span class="badge">${escapeHtml(doc.doc_type || "ready")}</span>`;
+  const meta = showPath
+    ? `${escapeHtml(doc.relative_path)} · v${doc.version_count} · ${fmtDate(doc.updated_at)}`
+    : `v${doc.version_count} · ${fmtDate(doc.updated_at)}`;
+
+  row.innerHTML = `
+    <div class="type-icon kind-${escapeHtml(kind)}" title="${escapeHtml(ext ? `.${ext}` : "Datei")}">
+      ${fileIcon(ext)}
+    </div>
+    <div class="doc-main">
+      <h3>${escapeHtml(title)}</h3>
+      <p class="meta">${meta}</p>
+    </div>
+    ${compact ? "" : badge}
+    <button type="button" class="icon-btn info-btn" data-info="${escapeHtml(doc.id)}" aria-label="Daten anzeigen" title="Daten anzeigen">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+        <circle cx="12" cy="12" r="8.25" fill="none" stroke="currentColor" stroke-width="1.8"/>
+        <path d="M12 11v5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        <circle cx="12" cy="8.2" r="1" fill="currentColor"/>
+      </svg>
+    </button>
+  `;
+
+  row.addEventListener("click", (ev) => {
+    if (ev.target.closest(".info-btn")) return;
+    openDocumentFile(doc.id);
+  });
+  row.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter" || ev.key === " ") {
+      ev.preventDefault();
+      openDocumentFile(doc.id);
+    }
+  });
+  row.querySelector(".info-btn").addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    showDetail(doc.id);
+  });
+  return row;
+}
+
+function countTreeDocs(node) {
+  let n = node.files.length;
+  for (const child of node.folders.values()) n += countTreeDocs(child);
+  return n;
+}
+
+function getNodeAtPath(root, path) {
+  if (!path) return root;
+  let node = root;
+  for (const part of splitPath(path)) {
+    if (!node.folders.has(part)) return null;
+    node = node.folders.get(part);
+  }
+  return node;
+}
+
+function parentPath(path) {
+  const parts = splitPath(path);
+  if (parts.length <= 1) return "";
+  return parts.slice(0, -1).join("/");
+}
+
+function sortedFolderEntries(node) {
+  return [...node.folders.values()].sort((a, b) =>
+    a.name.localeCompare(b.name, "de", { sensitivity: "base" })
+  );
+}
+
+function sortedFiles(node) {
+  return [...node.files].sort((a, b) => {
+    const an = (a.file_name || a.title || "").toLowerCase();
+    const bn = (b.file_name || b.title || "").toLowerCase();
+    return an.localeCompare(bn, "de");
+  });
+}
+
+function navigateToFolder(path) {
+  currentFolderPath = path || "";
+  renderActiveView({ force: true });
+}
+
+function syncFolderChrome(visible) {
+  const chrome = document.getElementById("folderChrome");
+  chrome.hidden = !visible;
+  if (!visible) return;
+
+  document.querySelectorAll("[data-folder-mode]").forEach((btn) => {
+    const active = btn.dataset.folderMode === folderMode;
+    btn.classList.toggle("is-active", active);
+    btn.setAttribute("aria-pressed", active ? "true" : "false");
+  });
+
+  const crumbs = document.getElementById("breadcrumbs");
+  crumbs.innerHTML = "";
+  const parts = splitPath(currentFolderPath);
+  const rootBtn = document.createElement("button");
+  rootBtn.type = "button";
+  rootBtn.className = `crumb ${parts.length === 0 ? "is-current" : ""}`;
+  rootBtn.textContent = "Laufwerk";
+  rootBtn.addEventListener("click", () => navigateToFolder(""));
+  crumbs.appendChild(rootBtn);
+
+  parts.forEach((part, i) => {
+    const sep = document.createElement("span");
+    sep.className = "crumb-sep";
+    sep.textContent = "/";
+    crumbs.appendChild(sep);
+    const path = parts.slice(0, i + 1).join("/");
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `crumb ${i === parts.length - 1 ? "is-current" : ""}`;
+    btn.textContent = part;
+    btn.addEventListener("click", () => navigateToFolder(path));
+    crumbs.appendChild(btn);
+  });
+}
+
+function createFolderEntry(child, { index = 0, selected = false, compact = false } = {}) {
+  const count = countTreeDocs(child);
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = `folder-row ${selected ? "is-selected" : ""} ${compact ? "is-compact" : ""}`;
+  btn.style.animationDelay = `${Math.min(index, 12) * 30}ms`;
+  btn.innerHTML = `
+    <span class="type-icon kind-folder">${folderGlyph(selected)}</span>
+    <span class="folder-main">
+      <span class="folder-name">${escapeHtml(child.name)}</span>
+      <span class="meta">${count} ${count === 1 ? "Datei" : "Dateien"}</span>
+    </span>
+    <span class="folder-enter" aria-hidden="true">${enterGlyph()}</span>
+  `;
+  btn.addEventListener("click", () => navigateToFolder(child.path));
+  return btn;
+}
+
+function setView(view) {
+  if (view !== "stream" && view !== "folders") return;
+  currentView = view;
+  document.querySelectorAll(".view-nav .nav-btn").forEach((btn) => {
+    const active = btn.dataset.view === view;
+    btn.classList.toggle("is-active", active);
+    btn.setAttribute("aria-pressed", active ? "true" : "false");
+  });
+  document.getElementById("viewTitle").textContent =
+    view === "folders" ? "Ordner" : "Aktivität";
+  document.getElementById("viewCopy").textContent = viewCopy[view];
+  renderActiveView({ force: true });
+}
+
+function setFolderMode(mode) {
+  if (mode !== "browse" && mode !== "columns") return;
+  folderMode = mode;
+  renderActiveView({ force: true });
+}
+
+function renderStream(list, docs) {
+  docs.forEach((doc, index) => {
+    list.appendChild(createDocRow(doc, { index, showPath: true }));
+  });
+}
+
+function ensureCurrentFolder(tree) {
+  if (!getNodeAtPath(tree, currentFolderPath)) {
+    currentFolderPath = "";
+  }
+}
+
+function renderBrowseFolder(list, tree) {
+  ensureCurrentFolder(tree);
+  const node = getNodeAtPath(tree, currentFolderPath) || tree;
+  let index = 0;
+
+  if (currentFolderPath) {
+    const up = document.createElement("button");
+    up.type = "button";
+    up.className = "folder-row is-up";
+    up.style.animationDelay = `${Math.min(index++, 12) * 30}ms`;
+    up.innerHTML = `
+      <span class="type-icon kind-folder">${folderGlyph(false)}</span>
+      <span class="folder-main">
+        <span class="folder-name">..</span>
+        <span class="meta">Übergeordneter Ordner</span>
+      </span>
+    `;
+    up.addEventListener("click", () => navigateToFolder(parentPath(currentFolderPath)));
+    list.appendChild(up);
+  }
+
+  const folders = sortedFolderEntries(node);
+  const files = sortedFiles(node);
+  if (folders.length === 0 && files.length === 0) {
+    list.insertAdjacentHTML(
+      "beforeend",
+      `<p class="empty">Dieser Ordner ist leer.</p>`
+    );
+    return;
+  }
+  for (const child of folders) {
+    list.appendChild(createFolderEntry(child, { index: index++ }));
+  }
+  for (const doc of files) {
+    list.appendChild(createDocRow(doc, { index: index++, showPath: false }));
+  }
+}
+
+function renderColumnPane(node, selectedChildPath, depth) {
+  const pane = document.createElement("div");
+  pane.className = "miller-pane";
+  pane.style.animationDelay = `${Math.min(depth, 8) * 40}ms`;
+
+  const folders = sortedFolderEntries(node);
+  const files = sortedFiles(node);
+  if (folders.length === 0 && files.length === 0) {
+    pane.innerHTML = `<p class="empty">Leer</p>`;
+    return pane;
+  }
+
+  let index = 0;
+  for (const child of folders) {
+    const selected = child.path === selectedChildPath;
+    pane.appendChild(
+      createFolderEntry(child, { index: index++, selected, compact: true })
+    );
+  }
+  for (const doc of files) {
+    pane.appendChild(
+      createDocRow(doc, { index: index++, showPath: false, compact: true })
+    );
+  }
+  return pane;
+}
+
+function renderColumnsFolder(list, tree) {
+  ensureCurrentFolder(tree);
+  const wrap = document.createElement("div");
+  wrap.className = "miller";
+
+  const parts = splitPath(currentFolderPath);
+  let node = tree;
+  wrap.appendChild(
+    renderColumnPane(node, parts[0] ? parts.slice(0, 1).join("/") : "", 0)
+  );
+
+  for (let i = 0; i < parts.length; i++) {
+    const child = node.folders.get(parts[i]);
+    if (!child) break;
+    node = child;
+    const nextSelected =
+      i + 1 < parts.length ? parts.slice(0, i + 2).join("/") : "";
+    wrap.appendChild(renderColumnPane(node, nextSelected, i + 1));
+  }
+
+  list.appendChild(wrap);
+  requestAnimationFrame(() => {
+    wrap.scrollLeft = wrap.scrollWidth;
+  });
+}
+
+function renderFolders(list, docs) {
+  const tree = buildFolderTree(docs);
+  if (folderMode === "columns") renderColumnsFolder(list, tree);
+  else renderBrowseFolder(list, tree);
+}
+
+function renderActiveView({ force = false } = {}) {
+  const list = document.getElementById("list");
+  const previousFocus = document.activeElement?.dataset?.docId;
+  const docs = cachedDocs;
+  const foldersOn = currentView === "folders";
+
+  syncFolderChrome(foldersOn && docs && docs.length > 0);
+
+  if (!docs || docs.length === 0) {
+    list.innerHTML = `<p class="empty">Noch keine Dokumente. Lege Dateien in den Watch-Ordner.</p>`;
+    list.classList.remove("is-folders", "is-columns");
+    return;
+  }
+
+  list.innerHTML = "";
+  list.classList.toggle("is-folders", foldersOn);
+  list.classList.toggle("is-columns", foldersOn && folderMode === "columns");
+  if (foldersOn) renderFolders(list, docs);
+  else renderStream(list, docs);
+
+  if (previousFocus) {
+    const el = list.querySelector(`[data-doc-id="${previousFocus}"]`);
+    el?.focus?.();
+  }
 }
 
 async function loadHealth() {
@@ -179,7 +531,6 @@ async function loadHealth() {
 
 async function loadDocuments({ force = false } = {}) {
   const list = document.getElementById("list");
-  const previousFocus = document.activeElement?.dataset?.docId;
   try {
     const docs = await fetchJSON("/api/documents");
     const signature = docsSignature(docs);
@@ -187,65 +538,8 @@ async function loadDocuments({ force = false } = {}) {
       return;
     }
     lastDocsSignature = signature;
-
-    if (!docs || docs.length === 0) {
-      list.innerHTML = `<p class="empty">Noch keine Dokumente. Lege Dateien in den Watch-Ordner.</p>`;
-      return;
-    }
-    list.innerHTML = "";
-    docs.forEach((doc, index) => {
-      const row = document.createElement("article");
-      row.className = "doc-row";
-      row.dataset.docId = doc.id;
-      row.tabIndex = 0;
-      row.style.animationDelay = `${Math.min(index, 12) * 30}ms`;
-      const title = doc.title || doc.file_name;
-      const ext = fileExt(doc.file_name || doc.relative_path);
-      const kind = fileKind(ext);
-      const badge = doc.needs_analyze
-        ? `<span class="badge pending">pending</span>`
-        : `<span class="badge">${escapeHtml(doc.doc_type || "ready")}</span>`;
-
-      row.innerHTML = `
-        <div class="type-icon kind-${escapeHtml(kind)}" title="${escapeHtml(ext ? `.${ext}` : "Datei")}">
-          ${fileIcon(ext)}
-        </div>
-        <div class="doc-main">
-          <h3>${escapeHtml(title)}</h3>
-          <p class="meta">${escapeHtml(doc.relative_path)} · v${doc.version_count} · ${fmtDate(doc.updated_at)}</p>
-        </div>
-        ${badge}
-        <button type="button" class="icon-btn info-btn" data-info="${escapeHtml(doc.id)}" aria-label="Daten anzeigen" title="Daten anzeigen">
-          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-            <circle cx="12" cy="12" r="8.25" fill="none" stroke="currentColor" stroke-width="1.8"/>
-            <path d="M12 11v5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
-            <circle cx="12" cy="8.2" r="1" fill="currentColor"/>
-          </svg>
-        </button>
-      `;
-
-      row.addEventListener("click", (ev) => {
-        if (ev.target.closest(".info-btn")) return;
-        openDocumentFile(doc.id);
-      });
-      row.addEventListener("keydown", (ev) => {
-        if (ev.key === "Enter" || ev.key === " ") {
-          ev.preventDefault();
-          openDocumentFile(doc.id);
-        }
-      });
-      row.querySelector(".info-btn").addEventListener("click", (ev) => {
-        ev.stopPropagation();
-        showDetail(doc.id);
-      });
-
-      list.appendChild(row);
-    });
-
-    if (previousFocus) {
-      const el = list.querySelector(`[data-doc-id="${previousFocus}"]`);
-      el?.focus?.();
-    }
+    cachedDocs = docs || [];
+    renderActiveView({ force });
   } catch (err) {
     list.innerHTML = `<p class="empty">Fehler: ${escapeHtml(err.message)}</p>`;
   }
@@ -325,6 +619,12 @@ async function showDetail(id) {
 document.getElementById("reload").addEventListener("click", () => {
   loadHealth();
   loadDocuments({ force: true });
+});
+document.querySelectorAll(".view-nav .nav-btn").forEach((btn) => {
+  btn.addEventListener("click", () => setView(btn.dataset.view));
+});
+document.querySelectorAll("[data-folder-mode]").forEach((btn) => {
+  btn.addEventListener("click", () => setFolderMode(btn.dataset.folderMode));
 });
 document.getElementById("closeDrawer").addEventListener("click", closeDrawer);
 document.getElementById("drawerBackdrop").addEventListener("click", closeDrawer);

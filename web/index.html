@@ -27,8 +27,20 @@
   <main>
     <section class="toolbar">
       <div>
-        <h2 class="section-title">Dokumente</h2>
-        <p class="section-copy">Icons zeigen den Dateityp. Klick öffnet die Datei, das Info-Icon die Metadaten.</p>
+        <h2 class="section-title" id="viewTitle">Aktivität</h2>
+        <p class="section-copy" id="viewCopy">Neueste Dokumente chronologisch. Klick öffnet die Datei, das Info-Icon die Metadaten.</p>
+      </div>
+      <nav class="view-nav" aria-label="Ansichten">
+        <button type="button" class="nav-btn is-active" data-view="stream" aria-pressed="true">Aktivität</button>
+        <button type="button" class="nav-btn" data-view="folders" aria-pressed="false">Ordner</button>
+      </nav>
+    </section>
+
+    <section class="folder-chrome" id="folderChrome" hidden>
+      <nav class="breadcrumbs" id="breadcrumbs" aria-label="Pfad"></nav>
+      <div class="folder-mode-nav" aria-label="Ordnerdarstellung">
+        <button type="button" class="nav-btn is-active" data-folder-mode="browse" aria-pressed="true">Inhalt</button>
+        <button type="button" class="nav-btn" data-folder-mode="columns" aria-pressed="false" title="Pfad als Spalten – Kontext ohne Vollbaum">Spalten</button>
       </div>
     </section>
 
