@@ -141,6 +141,7 @@ let lastHealthText = "";
 let lastDocsSignature = "";
 let cachedDocs = [];
 let currentView = "stream";
+let previousView = "stream";
 let folderMode = "browse"; // browse = one folder; columns = Miller columns
 let currentFolderPath = "";
 let searchQuery = "";
@@ -149,13 +150,14 @@ let searchPending = null;
 let lastSearchKey = "";
 let searchSeq = 0;
 let searchLoading = false;
+let searchScopeMode = "auto"; // auto | all | folder
 
 const viewCopy = {
   stream: "Neueste Dokumente chronologisch. Klick öffnet die Datei, das Info-Icon die Metadaten.",
   folders:
     "Nur der aktuelle Ordner – wie auf dem Laufwerk. Alternative: Spalten zeigen den Pfad nebeneinander.",
   search:
-    "Suche über Titel, Pfad, Typ, Tags, Felder und Volltext. Wildcards: Mega*, *suche, ?. Mehrere Wörter = UND.",
+    "Treffer aus der Header-Suche. Kontext: aktueller Ordner (wenn aktiv) oder gesamtes Laufwerk.",
 };
 
 const matchLabels = {
@@ -325,7 +327,61 @@ function sortedFiles(node) {
 
 function navigateToFolder(path) {
   currentFolderPath = path || "";
+  syncSearchScopeBtn();
+  if (searchQuery.trim() && currentView === "search") {
+    runSearch(searchQuery, { force: true });
+    return;
+  }
   renderActiveView({ force: true });
+}
+
+function effectiveSearchPrefix() {
+  if (searchScopeMode === "all") return "";
+  if (searchScopeMode === "folder") return currentFolderPath || "";
+  // auto: scope to folder when browsing folders (incl. root = all under drive)
+  if (currentView === "folders" || previousView === "folders") {
+    return currentFolderPath || "";
+  }
+  // When showing search results that came from folders context
+  if (currentView === "search" && previousView === "folders") {
+    return currentFolderPath || "";
+  }
+  return "";
+}
+
+function syncSearchScopeBtn() {
+  const btn = document.getElementById("searchScopeBtn");
+  if (!btn) return;
+  const prefix = effectiveSearchPrefix();
+  const inFolder = !!prefix;
+  btn.classList.toggle("is-scoped", inFolder);
+  btn.setAttribute("aria-pressed", inFolder ? "true" : "false");
+  if (inFolder) {
+    const short = prefix.split("/").pop() || prefix;
+    btn.textContent = `Ordner: ${short}`;
+    btn.title = `Nur unter „${prefix}“ suchen — Klick: gesamtes Laufwerk`;
+  } else if (searchScopeMode === "all") {
+    btn.textContent = "Überall";
+    btn.title = "Gesamtes Laufwerk — Klick: Ordnerkontext wiederherstellen";
+  } else {
+    btn.textContent = "Überall";
+    btn.title =
+      currentFolderPath || currentView === "folders" || previousView === "folders"
+        ? "Wurzel / gesamtes Laufwerk — in Unterordner wechseln für Kontextsuche"
+        : "Gesamtes Laufwerk — in Ordner-Ansicht für kontextbezogene Suche";
+  }
+}
+
+function toggleSearchScope() {
+  if (searchScopeMode === "all") {
+    searchScopeMode = currentFolderPath ? "folder" : "auto";
+  } else if (effectiveSearchPrefix()) {
+    searchScopeMode = "all";
+  } else {
+    searchScopeMode = "all";
+  }
+  syncSearchScopeBtn();
+  if (searchQuery.trim()) runSearch(searchQuery, { force: true });
 }
 
 function syncFolderChrome(visible) {
@@ -384,6 +440,11 @@ function createFolderEntry(child, { index = 0, selected = false, compact = false
 
 function setView(view) {
   if (view !== "stream" && view !== "folders" && view !== "search") return;
+  if (view !== "search" && currentView !== "search") {
+    previousView = view;
+  } else if (view !== "search") {
+    previousView = view;
+  }
   currentView = view;
   document.querySelectorAll(".view-nav .nav-btn").forEach((btn) => {
     const active = btn.dataset.view === view;
@@ -393,19 +454,34 @@ function setView(view) {
   const titles = { stream: "Aktivität", folders: "Ordner", search: "Suche" };
   document.getElementById("viewTitle").textContent = titles[view] || "Aktivität";
   document.getElementById("viewCopy").textContent = viewCopy[view];
-  syncSearchChrome(view === "search");
+  syncSearchScopeBtn();
   if (view === "search") {
-    document.getElementById("searchInput")?.focus();
     runSearch(searchQuery, { force: true });
     return;
   }
   renderActiveView({ force: true });
 }
 
-function syncSearchChrome(visible) {
-  const chrome = document.getElementById("searchChrome");
-  chrome.hidden = !visible;
-  if (!visible) setSearchLoading(false);
+function enterSearchView() {
+  if (currentView !== "search") {
+    if (currentView === "stream" || currentView === "folders") {
+      previousView = currentView;
+    }
+    currentView = "search";
+    document.querySelectorAll(".view-nav .nav-btn").forEach((btn) => {
+      btn.classList.remove("is-active");
+      btn.setAttribute("aria-pressed", "false");
+    });
+    document.getElementById("viewTitle").textContent = "Suche";
+    document.getElementById("viewCopy").textContent = viewCopy.search;
+    document.getElementById("folderChrome").hidden = true;
+  }
+  syncSearchScopeBtn();
+}
+
+function leaveSearchView() {
+  const back = previousView === "folders" ? "folders" : "stream";
+  setView(back);
 }
 
 function setSearchHint(html) {
@@ -421,18 +497,21 @@ function setSearchLoading(on, query = "") {
   field?.classList.toggle("is-loading", on);
   chrome?.setAttribute("aria-busy", on ? "true" : "false");
   if (on) {
-    setSearchHint(`Suche läuft${query ? ` nach „${escapeHtml(query)}“` : ""}…`);
+    const prefix = effectiveSearchPrefix();
+    const scope = prefix ? ` in „${escapeHtml(prefix)}“` : "";
+    setSearchHint(`Suche läuft${query ? ` nach „${escapeHtml(query)}“` : ""}${scope}…`);
   }
 }
 
 function renderSearchLoading(list, q) {
   list.classList.remove("is-folders", "is-columns");
+  const prefix = effectiveSearchPrefix();
   list.innerHTML = `
     <div class="search-status" role="status" aria-live="polite">
       <span class="spinner" aria-hidden="true"></span>
       <div>
         <p class="search-status-title">Dokumente werden durchsucht…</p>
-        <p class="meta">Suchbegriff: „${escapeHtml(q)}“</p>
+        <p class="meta">„${escapeHtml(q)}“${prefix ? ` · Ordner ${escapeHtml(prefix)}` : " · gesamtes Laufwerk"}</p>
       </div>
     </div>
   `;
@@ -440,22 +519,24 @@ function renderSearchLoading(list, q) {
 
 function renderSearch(list, hits) {
   const q = searchQuery.trim();
+  const prefix = effectiveSearchPrefix();
+  const scopeNote = prefix
+    ? ` · Ordner <code>${escapeHtml(prefix)}</code>`
+    : " · gesamtes Laufwerk";
   if (!q) {
     setSearchHint(
-      'Mehrere Wörter = UND. Wildcards: <code>Mega*</code> <code>*suche</code> <code>?</code> · Filter: <code>type:</code> <code>tag:</code> <code>path:</code>'
+      `Tipp: in der Ordner-Ansicht wird der aktuelle Ordner bevorzugt durchsucht.${scopeNote}`
     );
-    list.innerHTML = `<p class="empty">Suchbegriff eingeben — z. B. <code>Acme</code> oder <code>type:invoice steuer</code>.</p>`;
+    list.innerHTML = `<p class="empty">Suchbegriff eingeben — z. B. <code>Acme</code>, <code>Mega*</code> oder <code>type:invoice</code>.</p>`;
     return;
   }
   if (!hits || hits.length === 0) {
-    setSearchHint(
-      'Keine Treffer · UND-Suche · Filter: <code>type:</code> <code>tag:</code> <code>path:</code>'
-    );
-    list.innerHTML = `<p class="empty">Keine Treffer für „${escapeHtml(q)}“.</p>`;
+    setSearchHint(`Keine Treffer${scopeNote}`);
+    list.innerHTML = `<p class="empty">Keine Treffer für „${escapeHtml(q)}“${prefix ? ` unter „${escapeHtml(prefix)}“` : ""}.</p>`;
     return;
   }
   setSearchHint(
-    `${hits.length} ${hits.length === 1 ? "Treffer" : "Treffer"} · UND-Suche · Filter: <code>type:</code> <code>tag:</code> <code>path:</code>`
+    `${hits.length} ${hits.length === 1 ? "Treffer" : "Treffer"}${scopeNote}`
   );
   hits.forEach((hit, index) => {
     list.appendChild(
@@ -472,7 +553,9 @@ async function runSearch(q, { force = false } = {}) {
   searchQuery = q;
   const list = document.getElementById("list");
   const key = q.trim();
-  if (!force && key === lastSearchKey && currentView === "search" && !searchLoading) {
+  const prefix = effectiveSearchPrefix();
+  const cacheKey = `${key}||${prefix}`;
+  if (!force && cacheKey === lastSearchKey && currentView === "search" && !searchLoading) {
     return;
   }
   if (!key) {
@@ -481,22 +564,25 @@ async function runSearch(q, { force = false } = {}) {
     searchHits = [];
     setSearchLoading(false);
     if (currentView === "search") {
-      list.classList.remove("is-folders", "is-columns");
-      renderSearch(list, []);
+      leaveSearchView();
+    } else {
+      syncSearchScopeBtn();
+      setSearchHint("Immer sichtbar · Kontext: aktueller Ordner oder gesamtes Laufwerk");
     }
     return;
   }
 
+  enterSearchView();
   const seq = ++searchSeq;
   setSearchLoading(true, key);
-  if (currentView === "search") {
-    renderSearchLoading(list, key);
-  }
+  renderSearchLoading(list, key);
 
   try {
-    const res = await fetchJSON(`/api/search?q=${encodeURIComponent(key)}`);
+    let url = `/api/search?q=${encodeURIComponent(key)}`;
+    if (prefix) url += `&path_prefix=${encodeURIComponent(prefix)}`;
+    const res = await fetchJSON(url);
     if (seq !== searchSeq) return;
-    lastSearchKey = key;
+    lastSearchKey = cacheKey;
     searchHits = res.hits || [];
     setSearchLoading(false);
     if (currentView === "search") {
@@ -517,7 +603,8 @@ async function runSearch(q, { force = false } = {}) {
 function scheduleSearch(q) {
   if (searchPending) clearTimeout(searchPending);
   const key = String(q || "").trim();
-  if (key && currentView === "search") {
+  if (key) {
+    enterSearchView();
     setSearchLoading(true, key);
     setSearchHint(`Suche wird vorbereitet…`);
   }
@@ -650,7 +737,7 @@ function renderActiveView({ force = false } = {}) {
   const searchOn = currentView === "search";
 
   syncFolderChrome(foldersOn && docs && docs.length > 0);
-  syncSearchChrome(searchOn);
+  syncSearchScopeBtn();
 
   if (searchOn) {
     list.classList.remove("is-folders", "is-columns");
@@ -795,13 +882,20 @@ document.getElementById("reload").addEventListener("click", () => {
   else loadDocuments({ force: true });
 });
 document.querySelectorAll(".view-nav .nav-btn").forEach((btn) => {
-  btn.addEventListener("click", () => setView(btn.dataset.view));
+  btn.addEventListener("click", () => {
+    const input = document.getElementById("searchInput");
+    if (input) input.value = "";
+    searchQuery = "";
+    searchHits = [];
+    lastSearchKey = "";
+    searchScopeMode = "auto";
+    setView(btn.dataset.view);
+  });
 });
 document.querySelectorAll("[data-folder-mode]").forEach((btn) => {
   btn.addEventListener("click", () => setFolderMode(btn.dataset.folderMode));
 });
 document.getElementById("searchInput").addEventListener("input", (ev) => {
-  if (currentView !== "search") setView("search");
   scheduleSearch(ev.target.value);
 });
 document.getElementById("searchInput").addEventListener("keydown", (ev) => {
@@ -810,6 +904,7 @@ document.getElementById("searchInput").addEventListener("keydown", (ev) => {
     runSearch("", { force: true });
   }
 });
+document.getElementById("searchScopeBtn").addEventListener("click", toggleSearchScope);
 document.getElementById("closeDrawer").addEventListener("click", closeDrawer);
 document.getElementById("drawerBackdrop").addEventListener("click", closeDrawer);
 document.addEventListener("keydown", (ev) => {

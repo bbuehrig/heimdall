@@ -62,7 +62,7 @@ func TestSearchFTS(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	res, err := svc.Search("Acme")
+	res, err := svc.Search("Acme", Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +70,7 @@ func TestSearchFTS(t *testing.T) {
 		t.Fatalf("expected Acme hit, got %+v", res)
 	}
 
-	typed, err := svc.Search("type:invoice tag:steuer")
+	typed, err := svc.Search("type:invoice tag:steuer", Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +78,7 @@ func TestSearchFTS(t *testing.T) {
 		t.Fatalf("expected type+tag filter hit, got %d", typed.Total)
 	}
 
-	pathHit, err := svc.Search("path:rechnungen")
+	pathHit, err := svc.Search("path:rechnungen", Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +86,22 @@ func TestSearchFTS(t *testing.T) {
 		t.Fatalf("expected path hit, got %d", pathHit.Total)
 	}
 
-	full, err := svc.Search("MwSt")
+	scoped, err := svc.Search("Acme", Options{PathPrefix: "rechnungen"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if scoped.Total != 1 || scoped.PathPrefix != "rechnungen" {
+		t.Fatalf("expected scoped hit under rechnungen, got %+v", scoped)
+	}
+	outside, err := svc.Search("Acme", Options{PathPrefix: "other"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if outside.Total != 0 {
+		t.Fatalf("expected no hits outside folder, got %d", outside.Total)
+	}
+
+	full, err := svc.Search("MwSt", Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +109,7 @@ func TestSearchFTS(t *testing.T) {
 		t.Fatalf("expected full_text hit, got %d", full.Total)
 	}
 
-	prefix, err := svc.Search("Acme*")
+	prefix, err := svc.Search("Acme*", Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +117,7 @@ func TestSearchFTS(t *testing.T) {
 		t.Fatalf("expected prefix wildcard hit, got %d", prefix.Total)
 	}
 
-	suffix, err := svc.Search("*cme*")
+	suffix, err := svc.Search("*cme*", Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +128,7 @@ func TestSearchFTS(t *testing.T) {
 	if err := svc.Delete(doc.ID); err != nil {
 		t.Fatal(err)
 	}
-	gone, err := svc.Search("Acme")
+	gone, err := svc.Search("Acme", Options{})
 	if err != nil {
 		t.Fatal(err)
 	}

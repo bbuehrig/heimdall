@@ -79,10 +79,25 @@ html, body {
   color: var(--muted);
 }
 
+.header-search {
+  flex: 1;
+  min-width: 12rem;
+  max-width: 34rem;
+  margin: 0 0.5rem;
+}
+
+.header-search .search-hint {
+  margin: 0.35rem 0 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .header-actions {
   display: flex;
   align-items: center;
   gap: 0.85rem;
+  flex-shrink: 0;
 }
 
 .status {
@@ -205,27 +220,15 @@ button:active {
   animation: rise 520ms var(--ease) both;
 }
 
-.search-chrome {
-  margin: 0 0 0.9rem;
-  padding: 0.75rem 0.85rem;
-  border: 1px solid var(--line);
-  border-radius: 0.95rem;
-  background: rgba(255, 252, 245, 0.72);
-  animation: rise 480ms var(--ease) both;
-}
-
-.search-chrome[hidden] {
-  display: none;
-}
-
 .search-field {
   display: flex;
   align-items: center;
   gap: 0.55rem;
-  padding: 0.55rem 0.75rem;
+  padding: 0.4rem 0.55rem 0.4rem 0.75rem;
   border: 1px solid var(--line);
   border-radius: 0.75rem;
-  background: rgba(247, 243, 234, 0.85);
+  background: rgba(247, 243, 234, 0.92);
+  box-shadow: 0 8px 20px rgba(21, 32, 24, 0.06);
 }
 
 .search-field:focus-within {
@@ -245,15 +248,42 @@ button:active {
   background: transparent;
   color: var(--ink);
   font: inherit;
-  font-size: 1rem;
+  font-size: 0.98rem;
   outline: none;
+}
+
+.scope-btn {
+  flex-shrink: 0;
+  border: 1px solid var(--line);
+  background: rgba(255, 252, 245, 0.95);
+  border-radius: 0.55rem;
+  padding: 0.28rem 0.55rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+  white-space: nowrap;
+  max-width: 8.5rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: none;
+}
+
+.scope-btn:hover {
+  color: var(--ink);
+  border-color: rgba(31, 111, 91, 0.4);
+}
+
+.scope-btn.is-scoped {
+  color: var(--accent);
+  border-color: rgba(31, 111, 91, 0.35);
+  background: rgba(31, 111, 91, 0.1);
 }
 
 .search-hint {
   margin: 0.55rem 0 0;
   color: var(--muted);
-  font-size: 0.82rem;
-  line-height: 1.4;
+  font-size: 0.78rem;
+  line-height: 1.35;
 }
 
 .search-hint code,
@@ -688,7 +718,18 @@ button:active {
 }
 
 @media (max-width: 720px) {
-  .top, main { padding-left: 1rem; padding-right: 1rem; }
+  .top {
+    flex-wrap: wrap;
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+  main { padding-left: 1rem; padding-right: 1rem; }
+  .header-search {
+    order: 3;
+    flex: 1 1 100%;
+    max-width: none;
+    margin: 0.15rem 0 0;
+  }
   .header-actions { flex-direction: column; align-items: flex-end; gap: 0.45rem; }
   .status { max-width: 12rem; font-size: 0.75rem; }
   .toolbar {

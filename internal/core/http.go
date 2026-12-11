@@ -19,7 +19,7 @@ import (
 // APIDeps are handlers wired by the application bootstrap.
 type APIDeps struct {
 	ListDocuments   func() (any, error)
-	SearchDocuments func(q string) (any, error)
+	SearchDocuments func(q, pathPrefix string) (any, error)
 	GetDocument     func(id string) (any, error)
 	ListVersions    func(id string) (any, error)
 	AnalyzeDocument func(ctx context.Context, id string) (any, error)
@@ -67,7 +67,8 @@ func NewRouter(log *slog.Logger, deps APIDeps) http.Handler {
 			return
 		}
 		q := req.URL.Query().Get("q")
-		res, err := deps.SearchDocuments(q)
+		pathPrefix := req.URL.Query().Get("path_prefix")
+		res, err := deps.SearchDocuments(q, pathPrefix)
 		if err != nil {
 			writeErr(w, err)
 			return

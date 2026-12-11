@@ -9,7 +9,8 @@ type SearchHit struct {
 
 // SearchResult is the payload for document search (produced by MUNINN).
 type SearchResult struct {
-	Query string      `json:"query"`
-	Total int         `json:"total"`
-	Hits  []SearchHit `json:"hits"`
+	Query      string      `json:"query"`
+	PathPrefix string      `json:"path_prefix,omitempty"`
+	Total      int         `json:"total"`
+	Hits       []SearchHit `json:"hits"`
 }

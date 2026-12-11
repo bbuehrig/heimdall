@@ -111,8 +111,8 @@ func (a *App) Run(ctx context.Context) error {
 		ListDocuments: func() (any, error) {
 			return a.store.List()
 		},
-		SearchDocuments: func(q string) (any, error) {
-			return a.muninn.Search(q)
+		SearchDocuments: func(q, pathPrefix string) (any, error) {
+			return a.muninn.Search(q, muninn.Options{PathPrefix: pathPrefix})
 		},
 		GetDocument: func(id string) (any, error) {
 			return a.store.Get(id)

@@ -12,6 +12,7 @@ import (
 
 	_ "modernc.org/sqlite"
 
+	"heimdall/internal/extract"
 	"heimdall/internal/storage"
 	"heimdall/internal/vakt"
 )
@@ -310,29 +311,34 @@ func indexFields(doc *storage.Document) docFields {
 	return f
 }
 
-// indexFieldsWithBody enriches FTS fields and, for plain text files without analysis
-// full_text yet, includes a bounded slice of the working-copy body so search works
-// before HUGINN finishes.
+// indexFieldsWithBody enriches FTS fields and, for plain text / office files without
+// analysis full_text yet, includes extracted body text so search works before HUGINN finishes.
 func (s *Service) indexFieldsWithBody(doc *storage.Document) docFields {
 	f := indexFields(doc)
 	if f.fullText != "" {
 		return f
 	}
+	abs := s.store.AbsPath(doc.RelativePath)
 	ext := strings.ToLower(filepath.Ext(doc.FileName))
 	switch ext {
 	case ".txt", ".md", ".csv", ".log":
-	default:
+		raw, err := os.ReadFile(abs)
+		if err != nil {
+			return f
+		}
+		const maxBytes = 256 << 10 // 256 KiB
+		if len(raw) > maxBytes {
+			raw = raw[:maxBytes]
+		}
+		f.fullText = fold(string(raw))
 		return f
 	}
-	raw, err := os.ReadFile(s.store.AbsPath(doc.RelativePath))
-	if err != nil {
-		return f
+	if extract.Supports(abs) {
+		_, text, err := extract.OfficeText(abs)
+		if err == nil && text != "" {
+			f.fullText = fold(text)
+		}
 	}
-	const maxBytes = 256 << 10 // 256 KiB
-	if len(raw) > maxBytes {
-		raw = raw[:maxBytes]
-	}
-	f.fullText = fold(string(raw))
 	return f
 }
 
@@ -366,11 +372,31 @@ type rankedID struct {
 	score int
 }
 
+// Options controls Search behaviour.
+type Options struct {
+	// PathPrefix limits hits to documents under this relative folder
+	// (path == prefix or path like prefix+"/…"). Empty = whole corpus.
+	PathPrefix string
+}
+
+func normalizePathPrefix(p string) string {
+	p = strings.TrimSpace(p)
+	p = strings.ReplaceAll(p, "\\", "/")
+	p = strings.Trim(p, "/")
+	return fold(p)
+}
+
+func pathPrefixSQL() string {
+	// Indexed path is folded; match exact folder file or nested children.
+	return `(path = ? OR path LIKE ? || '/%')`
+}
+
 // Search runs a ranked FTS5 query (with prefix wildcards) and optional LIKE
 // filters for * / ? patterns, then hydrates hits from the store.
-func (s *Service) Search(q string) (storage.SearchResult, error) {
+func (s *Service) Search(q string, opts Options) (storage.SearchResult, error) {
 	q = strings.TrimSpace(q)
-	out := storage.SearchResult{Query: q, Hits: []storage.SearchHit{}}
+	prefix := normalizePathPrefix(opts.PathPrefix)
+	out := storage.SearchResult{Query: q, PathPrefix: prefix, Hits: []storage.SearchHit{}}
 	if q == "" {
 		return out, nil
 	}
@@ -382,7 +408,7 @@ func (s *Service) Search(q string) (storage.SearchResult, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	ids, err := s.queryIDs(tokens)
+	ids, err := s.queryIDs(tokens, prefix)
 	if err != nil {
 		return out, err
 	}
@@ -403,7 +429,7 @@ func (s *Service) Search(q string) (storage.SearchResult, error) {
 	return out, nil
 }
 
-func (s *Service) queryIDs(tokens []searchToken) ([]rankedID, error) {
+func (s *Service) queryIDs(tokens []searchToken, pathPrefix string) ([]rankedID, error) {
 	ft := ftsTokens(tokens)
 	lt := likeTokens(tokens)
 
@@ -413,7 +439,7 @@ func (s *Service) queryIDs(tokens []searchToken) ([]rankedID, error) {
 
 	// Pure LIKE / complex wildcards (no FTS terms).
 	if len(ft) == 0 {
-		return s.queryLikeOnly(lt)
+		return s.queryLikeOnly(lt, pathPrefix)
 	}
 
 	ftsQ, err := buildFTSQuery(ft)
@@ -427,13 +453,24 @@ func (s *Service) queryIDs(tokens []searchToken) ([]rankedID, error) {
 		limit = maxHits * 5
 	}
 
-	rows, err := s.db.Query(`
+	var rows *sql.Rows
+	if pathPrefix == "" {
+		rows, err = s.db.Query(`
 SELECT doc_id,
        bm25(docs_fts, 0.0, 10.0, 8.0, 6.0, 5.0, 5.0, 3.0, 4.0, 1.0) AS rank
 FROM docs_fts
 WHERE docs_fts MATCH ?
 ORDER BY rank
 LIMIT ?`, ftsQ, limit)
+	} else {
+		rows, err = s.db.Query(`
+SELECT doc_id,
+       bm25(docs_fts, 0.0, 10.0, 8.0, 6.0, 5.0, 5.0, 3.0, 4.0, 1.0) AS rank
+FROM docs_fts
+WHERE docs_fts MATCH ? AND `+pathPrefixSQL()+`
+ORDER BY rank
+LIMIT ?`, ftsQ, pathPrefix, pathPrefix, limit)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("fts query: %w", err)
 	}
@@ -465,12 +502,12 @@ LIMIT ?`, ftsQ, limit)
 	return s.filterLike(ids, lt)
 }
 
-func (s *Service) queryLikeOnly(tokens []searchToken) ([]rankedID, error) {
+func (s *Service) queryLikeOnly(tokens []searchToken, pathPrefix string) ([]rankedID, error) {
 	if len(tokens) == 0 {
 		return nil, errEmptyQuery
 	}
 	var b strings.Builder
-	args := make([]any, 0, len(tokens)*8)
+	args := make([]any, 0, len(tokens)*8+3)
 	b.WriteString(`SELECT doc_id, 1.0 AS rank FROM docs_fts WHERE `)
 	for i, tok := range tokens {
 		if i > 0 {
@@ -493,6 +530,10 @@ func (s *Service) queryLikeOnly(tokens []searchToken) ([]rankedID, error) {
 				args = append(args, pat)
 			}
 		}
+	}
+	if pathPrefix != "" {
+		b.WriteString(` AND ` + pathPrefixSQL())
+		args = append(args, pathPrefix, pathPrefix)
 	}
 	b.WriteString(` LIMIT ?`)
 	args = append(args, maxHits)
