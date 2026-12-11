@@ -170,11 +170,21 @@ func ocrImageBytes(img []byte, ext string) (string, error) {
 
 	lang := "eng"
 	if out, err := exec.Command("tesseract", "--list-langs").CombinedOutput(); err == nil {
-		s := string(out)
-		if strings.Contains(s, "deu") && strings.Contains(s, "eng") {
-			lang = "deu+eng"
-		} else if strings.Contains(s, "deu") {
-			lang = "deu"
+		avail := map[string]bool{}
+		for _, line := range strings.Split(string(out), "\n") {
+			avail[strings.TrimSpace(line)] = true
+		}
+		var picked []string
+		for _, p := range []string{"eng", "deu", "fra", "spa", "chi_sim", "jpn", "kor", "hin", "nep"} {
+			if avail[p] {
+				picked = append(picked, p)
+			}
+			if len(picked) >= 3 {
+				break
+			}
+		}
+		if len(picked) > 0 {
+			lang = strings.Join(picked, "+")
 		}
 	}
 	cmd := exec.Command("tesseract", name, "stdout", "-l", lang, "--psm", "4")

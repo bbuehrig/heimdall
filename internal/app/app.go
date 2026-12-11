@@ -201,8 +201,9 @@ func (a *App) Run(ctx context.Context) error {
 				return res, err
 			}
 			res.Path = tmp
+			// UI localizes this via versionCopyHint; keep a stable English marker.
 			if res.Warning == "" {
-				res.Warning = fmt.Sprintf("Historische Version %d als Kopie geöffnet — Speichern ändert nicht das Original. Nutze „Wiederherstellen“ für den Working-Pfad.", number)
+				res.Warning = fmt.Sprintf("historical_copy:%d", number)
 			}
 			return res, nil
 		},

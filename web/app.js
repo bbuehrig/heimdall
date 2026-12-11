@@ -8,9 +8,11 @@ async function fetchJSON(url, opts) {
 }
 
 function fmtDate(v) {
-  if (!v) return "—";
+  if (!v) return t("emDash");
   try {
-    return new Date(v).toLocaleString("de-DE");
+    const loc = (window.HeimdallI18n && HeimdallI18n.locale) || "en";
+    const tag = loc === "zh" ? "zh-Hans" : loc;
+    return new Date(v).toLocaleString(tag);
   } catch {
     return v;
   }
@@ -140,16 +142,17 @@ function openDocumentFile(id) {
 function fileManagerLabel(os) {
   switch (os) {
     case "darwin":
-      return "Im Finder zeigen";
+      return t("revealFinder");
     case "windows":
-      return "Im Explorer zeigen";
+      return t("revealExplorer");
     default:
-      return "Im Dateimanager zeigen";
+      return t("revealFileManager");
   }
 }
 
-const desktopHint =
-  "Hinweis: Funktioniert nur, wenn Heimdall nativ auf dem Desktop läuft (nicht headless in Docker).";
+function desktopHintText() {
+  return t("desktopHint");
+}
 
 async function revealDocument(id) {
   return fetchJSON(`/api/documents/${id}/reveal`, { method: "POST" });
@@ -172,7 +175,7 @@ async function launchDocumentOrAlert(id) {
       alert(warn);
     }
   } catch (err) {
-    alert(`${err.message}\n\n${desktopHint}`);
+    alert(`${err.message}\n\n${desktopHintText()}`);
   }
 }
 
@@ -192,25 +195,22 @@ let searchSeq = 0;
 let searchLoading = false;
 let searchScopeMode = "auto"; // auto | all | folder
 
-const viewCopy = {
-  stream:
-    "Neueste Dokumente chronologisch. Klick öffnet die Datei in der App; Finder- und Info-Icon rechts.",
-  folders:
-    "Nur der aktuelle Ordner – wie auf dem Laufwerk. Alternative: Spalten zeigen den Pfad nebeneinander.",
-  search:
-    "Treffer aus der Header-Suche. Kontext: aktueller Ordner (wenn aktiv) oder gesamtes Laufwerk.",
-};
+function viewCopyFor(view) {
+  switch (view) {
+    case "folders":
+      return t("copyFolders");
+    case "search":
+      return t("copySearch");
+    default:
+      return t("copyStream");
+  }
+}
 
-const matchLabels = {
-  title: "Titel",
-  file_name: "Dateiname",
-  path: "Pfad",
-  doc_type: "Typ",
-  tags: "Tags",
-  summary: "Summary",
-  extracted: "Felder",
-  full_text: "Volltext",
-};
+function matchLabel(key) {
+  const k = `match_${key}`;
+  const v = t(k);
+  return v === k ? key : v;
+}
 
 function docsSignature(docs) {
   if (!docs || docs.length === 0) return "empty";
@@ -303,11 +303,11 @@ function createDocRow(doc, { index = 0, showPath = true, compact = false, matche
     ? `<span class="badge pending">pending</span>`
     : `<span class="badge">${escapeHtml(doc.doc_type || "ready")}</span>`;
   const matchBits = (matches || [])
-    .map((m) => matchLabels[m] || m)
+    .map((m) => matchLabel(m))
     .filter(Boolean);
   const matchLine =
     matchBits.length > 0
-      ? `<p class="match-line">Treffer: ${matchBits.map(escapeHtml).join(" · ")}</p>`
+      ? `<p class="match-line">${t("matchHits", { bits: matchBits.map(escapeHtml).join(" · ") })}</p>`
       : "";
   const meta = showPath
     ? `${escapeHtml(doc.relative_path)} · v${doc.version_count} · ${fmtDate(doc.updated_at)}`
@@ -315,7 +315,7 @@ function createDocRow(doc, { index = 0, showPath = true, compact = false, matche
 
   const revealLabel = fileManagerLabel(hostOS);
   row.innerHTML = `
-    <div class="type-icon kind-${escapeHtml(kind)}" title="${escapeHtml(ext ? `.${ext}` : "Datei")}">
+    <div class="type-icon kind-${escapeHtml(kind)}" title="${escapeHtml(ext ? `.${ext}` : t("fileLabel"))}">
       ${fileIcon(ext)}
     </div>
     <div class="doc-main">
@@ -328,7 +328,7 @@ function createDocRow(doc, { index = 0, showPath = true, compact = false, matche
       <button type="button" class="icon-btn reveal-btn" data-reveal="${escapeHtml(doc.id)}" aria-label="${escapeHtml(revealLabel)}" title="${escapeHtml(revealLabel)}">
         ${revealGlyph()}
       </button>
-      <button type="button" class="icon-btn info-btn" data-info="${escapeHtml(doc.id)}" aria-label="Daten anzeigen" title="Daten anzeigen">
+      <button type="button" class="icon-btn info-btn" data-info="${escapeHtml(doc.id)}" aria-label="${escapeHtml(t("showInfo"))}" title="${escapeHtml(t("showInfo"))}">
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
           <circle cx="12" cy="12" r="8.25" fill="none" stroke="currentColor" stroke-width="1.8"/>
           <path d="M12 11v5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
@@ -355,7 +355,7 @@ function createDocRow(doc, { index = 0, showPath = true, compact = false, matche
     try {
       await revealDocument(doc.id);
     } catch (err) {
-      alert(`${err.message}\n\n${desktopHint}`);
+      alert(`${err.message}\n\n${desktopHintText()}`);
     } finally {
       btn.disabled = false;
     }
@@ -377,7 +377,7 @@ function formatBytes(n) {
 function renderVersionList(docId, versions) {
   const list = [...(versions || [])].reverse();
   if (list.length === 0) {
-    return `<p class="empty">Keine Versionen.</p>`;
+    return `<p class="empty">${escapeHtml(t("emptyVersions"))}</p>`;
   }
   const rows = list
     .map((v) => {
@@ -386,13 +386,13 @@ function renderVersionList(docId, versions) {
       <li class="version-row${current ? " is-current" : ""}" data-version="${v.number}">
         <div class="version-main">
           <strong>v${v.number}</strong>
-          <span class="meta">${escapeHtml(fmtDate(v.created_at))}${current ? " · aktuell" : ""}</span>
+          <span class="meta">${escapeHtml(fmtDate(v.created_at))}${current ? ` · ${t("versionCurrent")}` : ""}</span>
           <span class="meta">${escapeHtml(formatBytes(v.size_bytes))}${v.hash ? ` · ${escapeHtml(v.hash)}` : ""}</span>
         </div>
         <div class="version-actions">
-          <button type="button" class="icon-btn version-open" data-n="${v.number}" aria-label="Download" title="Download">${downloadGlyph()}</button>
-          <button type="button" class="icon-btn version-launch" data-n="${v.number}" aria-label="Mit App öffnen" title="Mit App öffnen">${appGlyph()}</button>
-          ${current ? "" : `<button type="button" class="icon-btn version-restore" data-n="${v.number}" aria-label="Wiederherstellen" title="Wiederherstellen">${restoreGlyph()}</button>`}
+          <button type="button" class="icon-btn version-open" data-n="${v.number}" aria-label="${escapeHtml(t("download"))}" title="${escapeHtml(t("download"))}">${downloadGlyph()}</button>
+          <button type="button" class="icon-btn version-launch" data-n="${v.number}" aria-label="${escapeHtml(t("openWithApp"))}" title="${escapeHtml(t("openWithApp"))}">${appGlyph()}</button>
+          ${current ? "" : `<button type="button" class="icon-btn version-restore" data-n="${v.number}" aria-label="${escapeHtml(t("restore"))}" title="${escapeHtml(t("restore"))}">${restoreGlyph()}</button>`}
         </div>
       </li>`;
     })
@@ -411,13 +411,18 @@ function bindVersionActions(docId, versions) {
     btn.addEventListener("click", async () => {
       btn.disabled = true;
       try {
-        const payload = await fetchJSON(`/api/documents/${docId}/versions/${btn.getAttribute("data-n")}/launch`, {
+        const n = btn.getAttribute("data-n");
+        const payload = await fetchJSON(`/api/documents/${docId}/versions/${n}/launch`, {
           method: "POST",
         });
         const warn = launchWarningText(payload);
-        if (warn) alert(warn);
+        if (warn && String(warn).startsWith("historical_copy:")) {
+          alert(t("versionCopyHint", { n }));
+        } else if (warn) {
+          alert(warn);
+        }
       } catch (err) {
-        alert(`${err.message}\n\n${desktopHint}`);
+        alert(`${err.message}\n\n${desktopHintText()}`);
       } finally {
         btn.disabled = false;
       }
@@ -428,7 +433,7 @@ function bindVersionActions(docId, versions) {
       const n = btn.getAttribute("data-n");
       const ver = (versions || []).find((v) => String(v.number) === String(n));
       const label = ver ? `v${ver.number} (${fmtDate(ver.created_at)})` : `v${n}`;
-      if (!window.confirm(`Version ${label} als aktuelle Arbeitsdatei wiederherstellen?`)) return;
+      if (!window.confirm(t("confirmRestore", { label }))) return;
       btn.disabled = true;
       try {
         await fetchJSON(`/api/documents/${docId}/versions/${n}/restore`, { method: "POST" });
@@ -466,7 +471,7 @@ function parentPath(path) {
 
 function sortedFolderEntries(node) {
   return [...node.folders.values()].sort((a, b) =>
-    a.name.localeCompare(b.name, "de", { sensitivity: "base" })
+    a.name.localeCompare(b.name, (HeimdallI18n && HeimdallI18n.locale) || "en", { sensitivity: "base" })
   );
 }
 
@@ -474,7 +479,7 @@ function sortedFiles(node) {
   return [...node.files].sort((a, b) => {
     const an = (a.file_name || a.title || "").toLowerCase();
     const bn = (b.file_name || b.title || "").toLowerCase();
-    return an.localeCompare(bn, "de");
+    return an.localeCompare(bn, (HeimdallI18n && HeimdallI18n.locale) || "en");
   });
 }
 
@@ -510,18 +515,18 @@ function syncSearchScopeBtn() {
   btn.classList.toggle("is-scoped", inFolder);
   btn.setAttribute("aria-pressed", inFolder ? "true" : "false");
   if (inFolder) {
-    const short = prefix.split("/").pop() || prefix;
-    btn.textContent = `Ordner: ${short}`;
-    btn.title = `Nur unter „${prefix}“ suchen — Klick: gesamtes Laufwerk`;
+    const short = prefix.length > 28 ? `…${prefix.slice(-26)}` : prefix;
+    btn.textContent = t("searchFolder", { name: short });
+    btn.title = t("scopeFolderOnlyTitle", { path: prefix });
   } else if (searchScopeMode === "all") {
-    btn.textContent = "Überall";
-    btn.title = "Gesamtes Laufwerk — Klick: Ordnerkontext wiederherstellen";
+    btn.textContent = t("searchEverywhere");
+    btn.title = t("scopeRestoreTitle");
   } else {
-    btn.textContent = "Überall";
+    btn.textContent = t("searchEverywhere");
     btn.title =
       currentFolderPath || currentView === "folders" || previousView === "folders"
-        ? "Wurzel / gesamtes Laufwerk — in Unterordner wechseln für Kontextsuche"
-        : "Gesamtes Laufwerk — in Ordner-Ansicht für kontextbezogene Suche";
+        ? t("scopeRootTitle")
+        : t("scopeNeedFolderTitle");
   }
 }
 
@@ -554,7 +559,7 @@ function syncFolderChrome(visible) {
   const rootBtn = document.createElement("button");
   rootBtn.type = "button";
   rootBtn.className = `crumb ${parts.length === 0 ? "is-current" : ""}`;
-  rootBtn.textContent = "Laufwerk";
+  rootBtn.textContent = t("drive");
   rootBtn.addEventListener("click", () => navigateToFolder(""));
   crumbs.appendChild(rootBtn);
 
@@ -583,7 +588,7 @@ function createFolderEntry(child, { index = 0, selected = false, compact = false
     <span class="type-icon kind-folder">${folderGlyph(selected)}</span>
     <span class="folder-main">
       <span class="folder-name">${escapeHtml(child.name)}</span>
-      <span class="meta">${count} ${count === 1 ? "Datei" : "Dateien"}</span>
+      <span class="meta">${count === 1 ? t("docsCountOne", { n: count }) : t("docsCountMany", { n: count })}</span>
     </span>
     <span class="folder-enter" aria-hidden="true">${enterGlyph()}</span>
   `;
@@ -604,9 +609,9 @@ function setView(view) {
     btn.classList.toggle("is-active", active);
     btn.setAttribute("aria-pressed", active ? "true" : "false");
   });
-  const titles = { stream: "Aktivität", folders: "Ordner", search: "Suche" };
-  document.getElementById("viewTitle").textContent = titles[view] || "Aktivität";
-  document.getElementById("viewCopy").textContent = viewCopy[view];
+  const titles = { stream: t("viewActivity"), folders: t("viewFolders"), search: t("viewSearch") };
+  document.getElementById("viewTitle").textContent = titles[view] || t("viewActivity");
+  document.getElementById("viewCopy").textContent = viewCopyFor(view);
   syncSearchScopeBtn();
   if (view === "search") {
     runSearch(searchQuery, { force: true });
@@ -625,8 +630,8 @@ function enterSearchView() {
       btn.classList.remove("is-active");
       btn.setAttribute("aria-pressed", "false");
     });
-    document.getElementById("viewTitle").textContent = "Suche";
-    document.getElementById("viewCopy").textContent = viewCopy.search;
+    document.getElementById("viewTitle").textContent = t("viewSearch");
+    document.getElementById("viewCopy").textContent = viewCopyFor("search");
     document.getElementById("folderChrome").hidden = true;
   }
   syncSearchScopeBtn();
@@ -663,8 +668,9 @@ function setSearchLoading(on, query = "") {
   setSearchHintSpinner(on);
   if (on) {
     const prefix = effectiveSearchPrefix();
-    const scope = prefix ? ` in „${escapeHtml(prefix)}“` : "";
-    setSearchHint(`Suche läuft${query ? ` nach „${escapeHtml(query)}“` : ""}${scope}…`);
+    const scope = prefix ? t("inFolderQuoted", { path: prefix }) : "";
+    const forQ = query ? t("searchFor", { q: query }) : "";
+    setSearchHint(t("searchRunning", { for: forQ, scope }));
   }
 }
 
@@ -675,8 +681,8 @@ function renderSearchLoading(list, q) {
     <div class="search-status" role="status" aria-live="polite">
       <span class="spinner" aria-hidden="true"></span>
       <div>
-        <p class="search-status-title">Dokumente werden durchsucht…</p>
-        <p class="meta">„${escapeHtml(q)}“${prefix ? ` · Ordner ${escapeHtml(prefix)}` : " · gesamtes Laufwerk"}</p>
+        <p class="search-status-title">${escapeHtml(t("searchingDocuments"))}</p>
+        <p class="meta">“${escapeHtml(q)}”${prefix ? t("scopeFolderMeta", { path: escapeHtml(prefix) }) : t("scopeDriveMeta")}</p>
       </div>
     </div>
   `;
@@ -697,7 +703,7 @@ function syncSearchScanFooter(list, { scanning, q, hitCount }) {
   }
   footer.innerHTML = `
     <span class="spinner" aria-hidden="true"></span>
-    <span>${hitCount > 0 ? "Weitere Treffer werden gesucht…" : `Noch keine Treffer — Scan läuft…`} <span class="meta">„${escapeHtml(q)}“</span></span>
+    <span>${hitCount > 0 ? t("moreHitsScanning") : t("noHitsYetScanning")} <span class="meta">“${escapeHtml(q)}”</span></span>
   `;
 }
 
@@ -705,26 +711,24 @@ function renderSearch(list, hits, { scanning = false, append = false } = {}) {
   const q = searchQuery.trim();
   const prefix = effectiveSearchPrefix();
   const scopeNote = prefix
-    ? ` · Ordner <code>${escapeHtml(prefix)}</code>`
-    : " · gesamtes Laufwerk";
+    ? ` · <code>${escapeHtml(prefix)}</code>`
+    : t("scopeDriveMeta");
   if (!q) {
-    setSearchHint(
-      `Tipp: in der Ordner-Ansicht wird der aktuelle Ordner bevorzugt durchsucht.${scopeNote}`
-    );
-    list.innerHTML = `<p class="empty">Suchbegriff eingeben — z. B. <code>Acme</code>, <code>Mega*</code> oder <code>type:invoice</code>.</p>`;
+    setSearchHint(t("tipFolderSearch", { scope: scopeNote }));
+    list.innerHTML = `<p class="empty">${t("searchPromptEmpty")}</p>`;
     return;
   }
   if (!hits || hits.length === 0) {
     if (scanning) {
-      setSearchHint(`Suche läuft…${scopeNote}`);
+      setSearchHint(t("searchRunning", { for: "", scope: scopeNote }));
       // Keep existing rows if any; only show placeholder when list is empty of hits.
       if (!list.querySelector("[data-doc-id]")) {
         list.innerHTML = `
           <div class="search-status" role="status" aria-live="polite">
             <span class="spinner" aria-hidden="true"></span>
             <div>
-              <p class="search-status-title">Noch keine Treffer — Scan läuft…</p>
-              <p class="meta">„${escapeHtml(q)}“</p>
+              <p class="search-status-title">${escapeHtml(t("noHitsYetScanning"))}</p>
+              <p class="meta">“${escapeHtml(q)}”</p>
             </div>
           </div>
         `;
@@ -733,14 +737,14 @@ function renderSearch(list, hits, { scanning = false, append = false } = {}) {
       }
       return;
     }
-    setSearchHint(`Keine Treffer${scopeNote}`);
-    list.innerHTML = `<p class="empty">Keine Treffer für „${escapeHtml(q)}“${prefix ? ` unter „${escapeHtml(prefix)}“` : ""}.</p>`;
+    setSearchHint(t("noHitsHint", { scope: scopeNote }));
+    const under = prefix ? t("underFolder", { path: prefix }) : "";
+    list.innerHTML = `<p class="empty">${escapeHtml(t("emptySearchScoped", { q, under }))}</p>`;
     return;
   }
-  const suffix = scanning ? " · Suche läuft…" : "";
-  setSearchHint(
-    `${hits.length} ${hits.length === 1 ? "Treffer" : "Treffer"}${scopeNote}${suffix}`
-  );
+  const suffix = scanning ? t("searchRunningShort") : "";
+  const countLabel = hits.length === 1 ? t("hitCount", { n: hits.length }) : t("hitsCount", { n: hits.length });
+  setSearchHint(`${countLabel}${scopeNote}${suffix}`);
 
   if (!append) {
     list.innerHTML = "";
@@ -797,7 +801,7 @@ async function runSearch(q, { force = false } = {}) {
       leaveSearchView();
     } else {
       syncSearchScopeBtn();
-      setSearchHint("Immer sichtbar · Kontext: aktueller Ordner oder gesamtes Laufwerk");
+      setSearchHint(t("searchHint"));
     }
     return;
   }
@@ -877,8 +881,8 @@ async function runSearch(q, { force = false } = {}) {
     if (seq !== searchSeq) return;
     setSearchLoading(false);
     if (currentView === "search") {
-      setSearchHint("Suche fehlgeschlagen");
-      list.innerHTML = `<p class="empty">Fehler: ${escapeHtml(err.message)}</p>`;
+      setSearchHint(t("searchFailed"));
+      list.innerHTML = `<p class="empty">${escapeHtml(t("emptyError", { msg: err.message }))}</p>`;
     }
   }
 }
@@ -889,7 +893,7 @@ function scheduleSearch(q) {
   if (key) {
     enterSearchView();
     setSearchLoading(true, key);
-    setSearchHint(`Suche wird vorbereitet…`);
+    setSearchHint(t("searchPreparing"));
   }
   searchPending = setTimeout(() => {
     searchPending = null;
@@ -929,7 +933,7 @@ function renderBrowseFolder(list, tree) {
       <span class="type-icon kind-folder">${folderGlyph(false)}</span>
       <span class="folder-main">
         <span class="folder-name">..</span>
-        <span class="meta">Übergeordneter Ordner</span>
+        <span class="meta">${escapeHtml(t("parentFolder"))}</span>
       </span>
     `;
     up.addEventListener("click", () => navigateToFolder(parentPath(currentFolderPath)));
@@ -941,7 +945,7 @@ function renderBrowseFolder(list, tree) {
   if (folders.length === 0 && files.length === 0) {
     list.insertAdjacentHTML(
       "beforeend",
-      `<p class="empty">Dieser Ordner ist leer.</p>`
+      `<p class="empty">${escapeHtml(t("emptyFolder"))}</p>`
     );
     return;
   }
@@ -1030,7 +1034,7 @@ function renderActiveView({ force = false } = {}) {
   }
 
   if (!docs || docs.length === 0) {
-    list.innerHTML = `<p class="empty">Noch keine Dokumente. Lege Dateien in den Watch-Ordner.</p>`;
+    list.innerHTML = `<p class="empty">${escapeHtml(t("emptyWatch"))}</p>`;
     list.classList.remove("is-folders", "is-columns");
     return;
   }
@@ -1084,14 +1088,14 @@ async function loadDocuments({ force = false } = {}) {
     renderActiveView({ force });
   } catch (err) {
     if (currentView !== "search") {
-      list.innerHTML = `<p class="empty">Fehler: ${escapeHtml(err.message)}</p>`;
+      list.innerHTML = `<p class="empty">${escapeHtml(t("emptyError", { msg: err.message }))}</p>`;
     }
   }
 }
 
 async function showDetail(id) {
-  drawerTitle.textContent = "Lade…";
-  drawerBody.innerHTML = `<p class="empty">Lade…</p>`;
+  drawerTitle.textContent = t("loading");
+  drawerBody.innerHTML = `<p class="empty">${escapeHtml(t("loading"))}</p>`;
   openDrawer();
   try {
     const [doc, versions] = await Promise.all([
@@ -1100,28 +1104,28 @@ async function showDetail(id) {
     ]);
     const analysis = doc.analysis || {};
     const extracted = doc.extracted || analysis.extracted || {};
-    drawerTitle.textContent = doc.title || doc.file_name || "Dokument";
+    drawerTitle.textContent = doc.title || doc.file_name || t("document");
     drawerBody.innerHTML = `
       <p class="meta">${escapeHtml(doc.relative_path)}</p>
-      <p><strong>Typ:</strong> ${escapeHtml(doc.doc_type || "—")}</p>
-      <p><strong>Tags:</strong> ${(doc.tags || []).map(escapeHtml).join(", ") || "—"}</p>
-      <p><strong>Summary:</strong> ${escapeHtml(doc.summary || analysis.summary || "—")}</p>
+      <p><strong>${escapeHtml(t("type"))}:</strong> ${escapeHtml(doc.doc_type || t("emDash"))}</p>
+      <p><strong>${escapeHtml(t("tags"))}:</strong> ${(doc.tags || []).map(escapeHtml).join(", ") || t("emDash")}</p>
+      <p><strong>${escapeHtml(t("summary"))}:</strong> ${escapeHtml(doc.summary || analysis.summary || t("emDash"))}</p>
       <div class="drawer-actions">
-        <button type="button" class="btn" id="launchFileBtn">Mit App öffnen</button>
+        <button type="button" class="btn" id="launchFileBtn">${escapeHtml(t("openWithApp"))}</button>
         <button type="button" class="btn" id="revealFileBtn">${escapeHtml(fileManagerLabel(hostOS))}</button>
-        <button type="button" class="btn" id="openFileBtn">Download</button>
-        <button type="button" class="btn" id="analyzeBtn">Erneut analysieren</button>
-        <button type="button" class="btn btn-danger" id="deleteBtn">Löschen</button>
+        <button type="button" class="btn" id="openFileBtn">${escapeHtml(t("download"))}</button>
+        <button type="button" class="btn" id="analyzeBtn">${escapeHtml(t("reanalyze"))}</button>
+        <button type="button" class="btn btn-danger" id="deleteBtn">${escapeHtml(t("delete"))}</button>
       </div>
-      <h3>Versionen (${(versions || []).length})</h3>
+      <h3>${escapeHtml(t("versions", { n: (versions || []).length }))}</h3>
       ${renderVersionList(id, versions)}
-      <h3>Extrahierte Felder</h3>
+      <h3>${escapeHtml(t("extractedFields"))}</h3>
       <pre>${escapeHtml(JSON.stringify(extracted, null, 2))}</pre>
-      <h3>Volltext / OCR</h3>
-      <pre>${escapeHtml(analysis.full_text || "—")}</pre>
-      <h3>Raw Response</h3>
-      <pre>${escapeHtml(analysis.error || analysis.raw_response || "—")}</pre>
-      <h3>Dokument JSON</h3>
+      <h3>${escapeHtml(t("fullTextOcr"))}</h3>
+      <pre>${escapeHtml(analysis.full_text || t("emDash"))}</pre>
+      <h3>${escapeHtml(t("rawResponse"))}</h3>
+      <pre>${escapeHtml(analysis.error || analysis.raw_response || t("emDash"))}</pre>
+      <h3>${escapeHtml(t("documentJson"))}</h3>
       <pre>${escapeHtml(JSON.stringify(doc, null, 2))}</pre>
     `;
     bindVersionActions(id, versions);
@@ -1131,10 +1135,10 @@ async function showDetail(id) {
       try {
         await launchDocumentOrAlert(id);
       } catch (err) {
-        alert(`${err.message}\n\n${desktopHint}`);
+        alert(`${err.message}\n\n${desktopHintText()}`);
       } finally {
         btn.disabled = false;
-        btn.textContent = "Mit App öffnen";
+        btn.textContent = t("openWithApp");
       }
     });
     document.getElementById("revealFileBtn").addEventListener("click", async () => {
@@ -1144,7 +1148,7 @@ async function showDetail(id) {
       try {
         await revealDocument(id);
       } catch (err) {
-        alert(`${err.message}\n\n${desktopHint}`);
+        alert(`${err.message}\n\n${desktopHintText()}`);
       } finally {
         btn.disabled = false;
         btn.textContent = label;
@@ -1154,7 +1158,7 @@ async function showDetail(id) {
     document.getElementById("analyzeBtn").addEventListener("click", async () => {
       const btn = document.getElementById("analyzeBtn");
       btn.disabled = true;
-      btn.textContent = "Analysiere…";
+      btn.textContent = t("analyzing");
       try {
         await fetchJSON(`/api/documents/${id}/analyze`, { method: "POST" });
         await showDetail(id);
@@ -1162,18 +1166,16 @@ async function showDetail(id) {
       } catch (err) {
         alert(err.message);
         btn.disabled = false;
-        btn.textContent = "Erneut analysieren";
+        btn.textContent = t("reanalyze");
       }
     });
     document.getElementById("deleteBtn").addEventListener("click", async () => {
       const name = doc.title || doc.file_name || id;
-      const ok = window.confirm(
-        `Dokument wirklich löschen?\n\n${name}\n\nDatei, Metadaten und Versionen werden entfernt.`
-      );
+      const ok = window.confirm(t("confirmDelete", { name }));
       if (!ok) return;
       const btn = document.getElementById("deleteBtn");
       btn.disabled = true;
-      btn.textContent = "Lösche…";
+      btn.textContent = t("deleting");
       try {
         await fetchJSON(`/api/documents/${id}`, { method: "DELETE" });
         closeDrawer();
@@ -1181,7 +1183,7 @@ async function showDetail(id) {
       } catch (err) {
         alert(err.message);
         btn.disabled = false;
-        btn.textContent = "Löschen";
+        btn.textContent = t("delete");
       }
     });
   } catch (err) {
@@ -1225,6 +1227,20 @@ document.addEventListener("keydown", (ev) => {
     closeDrawer();
   }
 });
+
+window.onHeimdallLocaleChange = function () {
+  syncSearchScopeBtn();
+  setView(currentView);
+  if (currentView === "search") {
+    runSearch(searchQuery, { force: true });
+  } else {
+    renderActiveView({ force: true });
+  }
+};
+
+if (window.HeimdallI18n) {
+  HeimdallI18n.init();
+}
 
 loadHealth();
 loadDocuments();

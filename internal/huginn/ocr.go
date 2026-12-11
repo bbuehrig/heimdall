@@ -31,15 +31,21 @@ func tesseractAvailable() (lang string, ok bool) {
 			}
 			langs[line] = true
 		}
-		switch {
-		case langs["deu"] && langs["eng"]:
-			tessLang = "deu+eng"
-		case langs["deu"]:
-			tessLang = "deu"
-		case langs["eng"]:
+		// Prefer a small multilingual set when packs are installed (speed vs coverage).
+		prefer := []string{"eng", "deu", "fra", "spa", "ita", "nld", "por", "pol", "rus", "ukr", "ces", "hun", "ron", "dan", "swe", "tur", "ell", "ara", "chi_sim", "jpn", "kor", "hin", "nep"}
+		var picked []string
+		for _, p := range prefer {
+			if langs[p] {
+				picked = append(picked, p)
+			}
+			if len(picked) >= 4 {
+				break
+			}
+		}
+		if len(picked) == 0 {
 			tessLang = "eng"
-		default:
-			tessLang = "eng"
+		} else {
+			tessLang = strings.Join(picked, "+")
 		}
 		tessOK = true
 	})

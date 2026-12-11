@@ -41,7 +41,7 @@ Rules:
   other/table: use column topic, e.g. "Stromnetzbetreiber" or "Kundenliste".
   Keep title free of filenames and random extra tokens.
 - summary: 1-3 sentences in the document language; do not just repeat the title.
-- Prefer German field values when the document is German.
+- Prefer field values and titles in the document language (DE/EN/ES/FR/… as detected).
 - Leave extracted fields empty when unknown.
 - confidence is 0..1 for overall classification quality.
 - If document text is provided below, set "full_text" to "" (empty). Heimdall keeps the OCR text separately.

@@ -4,6 +4,18 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versioning follows [Semantic Versioning](https://semver.org/).
 Current version: see `internal/version/version.go`.
 
+### 0.1.0 – Multilingual UI
+
+- **UI languages**
+  - In-app locale switcher (**23 locales**): DE, EN, NL, FR, ES, PT, IT, EL, DA,
+    SV, PL, RU, UK, CS, HU, RO, TR, AR, ZH, JA, KO, HI, NE.
+  - Preference via language picker + `localStorage`; browser locale fallback
+    (`fr-BE`/`nl-BE` → FR/NL). Arabic sets `dir=rtl`.
+- **HUGINN titles / OCR**
+  - Document title labels and “to”-words for all UI languages.
+  - Broader Tesseract preference list (incl. `ukr`, `ron`, `swe`, `tur`, `ara`,
+    `ell`).
+
 ### 0.0.2 – Search, extract-once, desktop open, and versions
 
 - **HUGINN models**

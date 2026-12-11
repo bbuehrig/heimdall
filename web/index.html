@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -24,43 +24,47 @@
         <span class="search-icon" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="18" height="18"><circle cx="10.5" cy="10.5" r="6.25" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M15.5 15.5L20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
         </span>
-        <input id="searchInput" type="search" placeholder="Suchen… Wildcards Mega* *suche ?" autocomplete="off" spellcheck="false" />
-        <button type="button" class="scope-btn" id="searchScopeBtn" aria-pressed="false" title="Suchbereich">Überall</button>
+        <input id="searchInput" type="search" data-i18n-placeholder="searchPlaceholder" placeholder="Search…" autocomplete="off" spellcheck="false" />
+        <button type="button" class="scope-btn" id="searchScopeBtn" aria-pressed="false" data-i18n="searchEverywhere" data-i18n-title="searchEverywhere">Everywhere</button>
       </label>
       <p class="search-hint" id="searchHint">
         <span class="search-hint-spinner" id="searchHintSpinner" hidden aria-hidden="true"></span>
-        <span id="searchHintText">Immer sichtbar · Kontext: aktueller Ordner oder gesamtes Laufwerk</span>
+        <span id="searchHintText" data-i18n="searchHint">Always visible · Scope: current folder or entire drive</span>
       </p>
     </div>
 
     <div class="header-actions">
+      <label class="locale-field" data-i18n-title="language" title="Language">
+        <span class="locale-label" data-i18n="language">Language</span>
+        <select id="localeSelect" aria-label="Language"></select>
+      </label>
       <div class="status" id="status">…</div>
-      <button id="reload" type="button" class="btn">Aktualisieren</button>
+      <button id="reload" type="button" class="btn" data-i18n="reload">Refresh</button>
     </div>
   </header>
 
   <main>
     <section class="toolbar">
       <div>
-        <h2 class="section-title" id="viewTitle">Aktivität</h2>
-        <p class="section-copy" id="viewCopy">Neueste Dokumente chronologisch. Klick öffnet die Datei, das Info-Icon die Metadaten.</p>
+        <h2 class="section-title" id="viewTitle" data-i18n="viewActivity">Activity</h2>
+        <p class="section-copy" id="viewCopy" data-i18n="copyStream">Newest documents chronologically.</p>
       </div>
-      <nav class="view-nav" aria-label="Ansichten">
-        <button type="button" class="nav-btn is-active" data-view="stream" aria-pressed="true">Aktivität</button>
-        <button type="button" class="nav-btn" data-view="folders" aria-pressed="false">Ordner</button>
+      <nav class="view-nav" data-i18n-aria="viewsNav" aria-label="Views">
+        <button type="button" class="nav-btn is-active" data-view="stream" aria-pressed="true" data-i18n="viewActivity">Activity</button>
+        <button type="button" class="nav-btn" data-view="folders" aria-pressed="false" data-i18n="viewFolders">Folders</button>
       </nav>
     </section>
 
     <section class="folder-chrome" id="folderChrome" hidden>
-      <nav class="breadcrumbs" id="breadcrumbs" aria-label="Pfad"></nav>
-      <div class="folder-mode-nav" aria-label="Ordnerdarstellung">
-        <button type="button" class="nav-btn is-active" data-folder-mode="browse" aria-pressed="true">Inhalt</button>
-        <button type="button" class="nav-btn" data-folder-mode="columns" aria-pressed="false" title="Pfad als Spalten – Kontext ohne Vollbaum">Spalten</button>
+      <nav class="breadcrumbs" id="breadcrumbs" data-i18n-aria="pathNav" aria-label="Path"></nav>
+      <div class="folder-mode-nav" data-i18n-aria="folderModeNav" aria-label="Folder layout">
+        <button type="button" class="nav-btn is-active" data-folder-mode="browse" aria-pressed="true" data-i18n="folderBrowse">Contents</button>
+        <button type="button" class="nav-btn" data-folder-mode="columns" aria-pressed="false" data-i18n="folderColumns" data-i18n-title="folderColumnsTitle">Columns</button>
       </div>
     </section>
 
     <section class="list" id="list" aria-live="polite">
-      <p class="empty">Keine Dokumente geladen.</p>
+      <p class="empty" data-i18n="emptyDocs">No documents loaded.</p>
     </section>
   </main>
 
@@ -68,8 +72,8 @@
     <div class="drawer-backdrop" id="drawerBackdrop"></div>
     <aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
       <div class="drawer-head">
-        <h2 id="drawerTitle">Dokument</h2>
-        <button type="button" class="icon-btn" id="closeDrawer" aria-label="Schließen">
+        <h2 id="drawerTitle" data-i18n="document">Document</h2>
+        <button type="button" class="icon-btn" id="closeDrawer" data-i18n-aria="close" aria-label="Close">
           <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
         </button>
       </div>
@@ -77,6 +81,7 @@
     </aside>
   </div>
 
+  <script src="/i18n.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

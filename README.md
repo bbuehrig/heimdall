@@ -54,6 +54,12 @@ SKALD is the composing counterpart to HUGINN’s inbound analysis: customers, li
 
 Open [http://127.0.0.1:8787](http://127.0.0.1:8787) after start.
 
+The UI is multilingual (language picker in the header): German, English, Dutch,
+French, Spanish, Portuguese, Italian, Greek, Danish, Swedish, Polish, Russian,
+Ukrainian, Czech, Hungarian, Romanian, Turkish, Arabic, Chinese, Japanese,
+Korean, Hindi, and Nepali. Preference is stored in `localStorage` and falls back
+to the browser locale (`fr-BE`/`nl-BE` → French/Dutch).
+
 | View / action | Behavior |
 |---------------|----------|
 | **Aktivität** | Chronological document stream (newest first) |
