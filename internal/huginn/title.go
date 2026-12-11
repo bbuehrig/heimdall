@@ -2,6 +2,7 @@ package huginn
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 )
 
@@ -24,6 +25,26 @@ func canonicalizeTitle(docType, language, modelTitle string, extracted map[strin
 		return firstNonEmpty(cleanTitle(modelTitle), pick(de, "Ausweis", "ID document"))
 	default:
 		return firstNonEmpty(cleanTitle(modelTitle), pick(de, "Dokument", "Document"))
+	}
+}
+
+// titleFromFilename turns "Stromnetzbetreiber_20230725.xlsx" into a readable fallback.
+func titleFromFilename(path string) string {
+	base := filepath.Base(path)
+	ext := filepath.Ext(base)
+	name := strings.TrimSuffix(base, ext)
+	name = strings.ReplaceAll(name, "_", " ")
+	name = strings.ReplaceAll(name, "-", " ")
+	name = strings.Join(strings.Fields(name), " ")
+	return strings.TrimSpace(name)
+}
+
+func isGenericTitle(title string) bool {
+	switch strings.ToLower(strings.TrimSpace(title)) {
+	case "", "dokument", "document", "other", "unbekannt", "unknown":
+		return true
+	default:
+		return false
 	}
 }
 

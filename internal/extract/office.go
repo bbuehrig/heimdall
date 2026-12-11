@@ -15,7 +15,7 @@ import (
 	"unicode"
 )
 
-const maxTextBytes = 80_000
+const maxTextBytes = maxOfficeTextBytes
 
 // OfficeText extracts plain text from common office formats.
 // Returns source label (e.g. "docx", "odt", "xlsx") and text.

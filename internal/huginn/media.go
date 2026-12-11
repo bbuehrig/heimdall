@@ -22,7 +22,27 @@ type mediaPayload struct {
 	Source       string // pdf-text | pdf-ocr | pdf-vision | image | image-ocr | text | docx | …
 }
 
-func loadMedia(path string, maxPages int) (*mediaPayload, error) {
+// maxClassifyTextBytes caps prompt body size for Ollama classification.
+// Large spreadsheets/OCR dumps otherwise exceed vision-model context and hit
+// client timeouts while awaiting headers.
+const maxClassifyTextBytes = 12_000
+
+func truncateForClassify(text string) (string, bool) {
+	if len(text) <= maxClassifyTextBytes {
+		return text, false
+	}
+	return text[:maxClassifyTextBytes] + "\n…[truncated for classification]", true
+}
+
+func loadMedia(path string, maxPages int, cachedText, cachedSource string) (*mediaPayload, error) {
+	if strings.TrimSpace(cachedText) != "" {
+		src := cachedSource
+		if src == "" {
+			src = "plain_text"
+		}
+		return &mediaPayload{Kind: "text", Text: cachedText, Source: src}, nil
+	}
+
 	ext := strings.ToLower(filepath.Ext(path))
 	switch ext {
 	case ".png", ".jpg", ".jpeg", ".gif", ".webp", ".tif", ".tiff":
@@ -77,27 +97,12 @@ func loadMedia(path string, maxPages int) (*mediaPayload, error) {
 
 		// Prefer classical OCR for scans (much more reliable than vision LLMs).
 		if _, ok := tesseractAvailable(); ok {
-			parts := make([]string, 0, len(pageFiles))
-			for i, pf := range pageFiles {
-				text, err := ocrImageFile(pf)
-				if err != nil {
-					parts = nil
-					break
+			combined, err := ocrPageFiles(pageFiles)
+			if err == nil && usablePDFText(combined) {
+				if len(combined) > 80_000 {
+					combined = combined[:80_000] + "\n…[truncated]"
 				}
-				if len(pageFiles) > 1 {
-					parts = append(parts, fmt.Sprintf("--- page %d ---\n%s", i+1, text))
-				} else {
-					parts = append(parts, text)
-				}
-			}
-			if len(parts) > 0 {
-				combined := strings.TrimSpace(strings.Join(parts, "\n\n"))
-				if usablePDFText(combined) {
-					if len(combined) > 80_000 {
-						combined = combined[:80_000] + "\n…[truncated]"
-					}
-					return &mediaPayload{Kind: "text", Text: combined, Source: "pdf-ocr"}, nil
-				}
+				return &mediaPayload{Kind: "text", Text: combined, Source: "pdf-ocr"}, nil
 			}
 		}
 
@@ -120,9 +125,12 @@ func loadMedia(path string, maxPages int) (*mediaPayload, error) {
 
 	default:
 		if extract.Supports(path) {
-			source, text, err := extract.OfficeText(path)
+			source, text, err := extract.FileText(path)
 			if err != nil {
 				return nil, err
+			}
+			if strings.TrimSpace(text) == "" {
+				return nil, fmt.Errorf("no extractable text in %s", filepath.Base(path))
 			}
 			return &mediaPayload{Kind: "text", Text: text, Source: source}, nil
 		}
@@ -187,8 +195,8 @@ func renderPDFPageFiles(path string, maxPages int) (files []string, cleanup func
 	cleanup = func() { _ = os.RemoveAll(tmp) }
 
 	prefix := filepath.Join(tmp, "page")
-	// Bound longest edge so huge scanned point sizes stay manageable.
-	const maxEdgePx = 2200
+	// Bound longest edge for OCR speed; 1800px is enough for Tesseract on scans.
+	const maxEdgePx = 1800
 	cmd := exec.Command(
 		"pdftoppm",
 		"-png",

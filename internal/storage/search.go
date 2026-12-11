@@ -13,4 +13,7 @@ type SearchResult struct {
 	PathPrefix string      `json:"path_prefix,omitempty"`
 	Total      int         `json:"total"`
 	Hits       []SearchHit `json:"hits"`
+	// Partial is true while a streamed search is still scanning (more lines follow).
+	Partial bool   `json:"partial,omitempty"`
+	Phase   string `json:"phase,omitempty"` // meta | body | fts | done
 }

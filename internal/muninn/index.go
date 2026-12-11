@@ -45,6 +45,13 @@ func New(store *storage.Store, log *slog.Logger) (*Service, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
+	_, _ = db.Exec(`
+PRAGMA journal_mode=WAL;
+PRAGMA synchronous=NORMAL;
+PRAGMA temp_store=MEMORY;
+PRAGMA cache_size=-65536;
+PRAGMA mmap_size=268435456;
+`)
 	s := &Service{
 		store: store,
 		log:   log.With("module", "muninn"),
@@ -131,15 +138,75 @@ func (s *Service) ensureFresh(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	indexed, err := s.Count()
+	meta, err := s.metaMap()
 	if err != nil {
 		return err
 	}
-	if indexed == len(docs) && indexed > 0 {
-		return nil
+	if len(meta) == 0 && len(docs) > 0 {
+		s.log.Info("rebuilding index", "store_docs", len(docs), "indexed", 0)
+		return s.Rebuild(ctx, docs)
 	}
-	s.log.Info("rebuilding index", "store_docs", len(docs), "indexed", indexed)
-	return s.Rebuild(ctx, docs)
+	return s.syncIncremental(ctx, docs, meta)
+}
+
+func (s *Service) metaMap() (map[string]string, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	rows, err := s.db.Query(`SELECT doc_id, updated_at FROM docs_meta`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make(map[string]string)
+	for rows.Next() {
+		var id, updated string
+		if err := rows.Scan(&id, &updated); err != nil {
+			return nil, err
+		}
+		out[id] = updated
+	}
+	return out, rows.Err()
+}
+
+func docUpdatedKey(doc *storage.Document) string {
+	return doc.UpdatedAt.UTC().Format("2006-01-02T15:04:05.000Z07:00")
+}
+
+// syncIncremental upserts changed/missing docs and deletes orphans.
+func (s *Service) syncIncremental(ctx context.Context, docs []storage.Document, meta map[string]string) error {
+	live := make(map[string]struct{}, len(docs))
+	var upserts int
+	for i := range docs {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		default:
+		}
+		doc := &docs[i]
+		live[doc.ID] = struct{}{}
+		key := docUpdatedKey(doc)
+		if prev, ok := meta[doc.ID]; ok && prev == key {
+			continue
+		}
+		if err := s.Upsert(doc); err != nil {
+			return err
+		}
+		upserts++
+	}
+	var deletes int
+	for id := range meta {
+		if _, ok := live[id]; ok {
+			continue
+		}
+		if err := s.Delete(id); err != nil {
+			return err
+		}
+		deletes++
+	}
+	if upserts > 0 || deletes > 0 {
+		s.log.Info("index synced", "upserted", upserts, "deleted", deletes, "store_docs", len(docs))
+	}
+	return nil
 }
 
 // Rebuild replaces the FTS index from the given documents (or loads from store if nil).
@@ -311,33 +378,21 @@ func indexFields(doc *storage.Document) docFields {
 	return f
 }
 
-// indexFieldsWithBody enriches FTS fields and, for plain text / office files without
-// analysis full_text yet, includes extracted body text so search works before HUGINN finishes.
+// indexFieldsWithBody enriches FTS fields from analysis, sidecar PlainText, or
+// a last-resort file extract (legacy sidecars without plain_text).
 func (s *Service) indexFieldsWithBody(doc *storage.Document) docFields {
 	f := indexFields(doc)
 	if f.fullText != "" {
 		return f
 	}
-	abs := s.store.AbsPath(doc.RelativePath)
-	ext := strings.ToLower(filepath.Ext(doc.FileName))
-	switch ext {
-	case ".txt", ".md", ".csv", ".log":
-		raw, err := os.ReadFile(abs)
-		if err != nil {
-			return f
-		}
-		const maxBytes = 256 << 10 // 256 KiB
-		if len(raw) > maxBytes {
-			raw = raw[:maxBytes]
-		}
-		f.fullText = fold(string(raw))
+	if strings.TrimSpace(doc.PlainText) != "" {
+		f.fullText = fold(doc.PlainText)
 		return f
 	}
-	if extract.Supports(abs) {
-		_, text, err := extract.OfficeText(abs)
-		if err == nil && text != "" {
-			f.fullText = fold(text)
-		}
+	abs := s.store.AbsPath(doc.RelativePath)
+	_, text, err := extract.FileText(abs)
+	if err == nil && text != "" {
+		f.fullText = fold(text)
 	}
 	return f
 }
@@ -506,6 +561,28 @@ func (s *Service) queryLikeOnly(tokens []searchToken, pathPrefix string) ([]rank
 	if len(tokens) == 0 {
 		return nil, errEmptyQuery
 	}
+	// Phase 1: metadata columns only (cheap).
+	ids, err := s.queryLike(tokens, pathPrefix, false, maxHits)
+	if err != nil {
+		return nil, err
+	}
+	if len(ids) >= maxHits || !likeNeedsBody(tokens) {
+		return ids, nil
+	}
+	// Phase 2: include full_text/extracted for remaining capacity.
+	return s.queryLike(tokens, pathPrefix, true, maxHits)
+}
+
+func likeNeedsBody(tokens []searchToken) bool {
+	for _, tok := range tokens {
+		if tok.field == "" || tok.field == "text" {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Service) queryLike(tokens []searchToken, pathPrefix string, includeBody bool, limit int) ([]rankedID, error) {
 	var b strings.Builder
 	args := make([]any, 0, len(tokens)*8+3)
 	b.WriteString(`SELECT doc_id, 1.0 AS rank FROM docs_fts WHERE `)
@@ -525,9 +602,16 @@ func (s *Service) queryLikeOnly(tokens []searchToken, pathPrefix string) ([]rank
 			b.WriteString(`(path LIKE ? ESCAPE '\' OR file_name LIKE ? ESCAPE '\')`)
 			args = append(args, pat, pat)
 		default:
-			b.WriteString(`(title LIKE ? ESCAPE '\' OR file_name LIKE ? ESCAPE '\' OR path LIKE ? ESCAPE '\' OR doc_type LIKE ? ESCAPE '\' OR tags LIKE ? ESCAPE '\' OR summary LIKE ? ESCAPE '\' OR extracted LIKE ? ESCAPE '\' OR full_text LIKE ? ESCAPE '\')`)
-			for j := 0; j < 8; j++ {
-				args = append(args, pat)
+			if includeBody {
+				b.WriteString(`(title LIKE ? ESCAPE '\' OR file_name LIKE ? ESCAPE '\' OR path LIKE ? ESCAPE '\' OR doc_type LIKE ? ESCAPE '\' OR tags LIKE ? ESCAPE '\' OR summary LIKE ? ESCAPE '\' OR extracted LIKE ? ESCAPE '\' OR full_text LIKE ? ESCAPE '\')`)
+				for j := 0; j < 8; j++ {
+					args = append(args, pat)
+				}
+			} else {
+				b.WriteString(`(title LIKE ? ESCAPE '\' OR file_name LIKE ? ESCAPE '\' OR path LIKE ? ESCAPE '\' OR doc_type LIKE ? ESCAPE '\' OR tags LIKE ? ESCAPE '\' OR summary LIKE ? ESCAPE '\')`)
+				for j := 0; j < 6; j++ {
+					args = append(args, pat)
+				}
 			}
 		}
 	}
@@ -536,7 +620,7 @@ func (s *Service) queryLikeOnly(tokens []searchToken, pathPrefix string) ([]rank
 		args = append(args, pathPrefix, pathPrefix)
 	}
 	b.WriteString(` LIMIT ?`)
-	args = append(args, maxHits)
+	args = append(args, limit)
 
 	rows, err := s.db.Query(b.String(), args...)
 	if err != nil {
@@ -557,34 +641,60 @@ func (s *Service) queryLikeOnly(tokens []searchToken, pathPrefix string) ([]rank
 }
 
 func (s *Service) filterLike(ids []rankedID, tokens []searchToken) ([]rankedID, error) {
-	out := make([]rankedID, 0, len(ids))
-	for _, r := range ids {
-		ok := true
-		for _, tok := range tokens {
-			pat := likePattern(tok.value)
-			var n int
-			var err error
-			switch tok.field {
-			case "type":
-				err = s.db.QueryRow(`SELECT COUNT(*) FROM docs_fts WHERE doc_id = ? AND doc_type LIKE ? ESCAPE '\'`, r.id, pat).Scan(&n)
-			case "tag":
-				err = s.db.QueryRow(`SELECT COUNT(*) FROM docs_fts WHERE doc_id = ? AND tags LIKE ? ESCAPE '\'`, r.id, pat).Scan(&n)
-			case "path":
-				err = s.db.QueryRow(`SELECT COUNT(*) FROM docs_fts WHERE doc_id = ? AND (path LIKE ? ESCAPE '\' OR file_name LIKE ? ESCAPE '\')`, r.id, pat, pat).Scan(&n)
-			default:
-				err = s.db.QueryRow(`
-SELECT COUNT(*) FROM docs_fts WHERE doc_id = ? AND (
-  title LIKE ? ESCAPE '\' OR file_name LIKE ? ESCAPE '\' OR path LIKE ? ESCAPE '\' OR
-  doc_type LIKE ? ESCAPE '\' OR tags LIKE ? ESCAPE '\' OR summary LIKE ? ESCAPE '\' OR
-  extracted LIKE ? ESCAPE '\' OR full_text LIKE ? ESCAPE '\'
-)`, r.id, pat, pat, pat, pat, pat, pat, pat, pat).Scan(&n)
-			}
-			if err != nil || n == 0 {
-				ok = false
-				break
+	if len(ids) == 0 || len(tokens) == 0 {
+		return ids, nil
+	}
+	// Single query: doc_id IN (…) AND all LIKE predicates (avoids N×token round-trips).
+	var b strings.Builder
+	args := make([]any, 0, len(ids)+len(tokens)*8)
+	b.WriteString(`SELECT doc_id FROM docs_fts WHERE doc_id IN (`)
+	for i, r := range ids {
+		if i > 0 {
+			b.WriteString(`,`)
+		}
+		b.WriteString(`?`)
+		args = append(args, r.id)
+	}
+	b.WriteString(`)`)
+	for _, tok := range tokens {
+		pat := likePattern(tok.value)
+		b.WriteString(` AND `)
+		switch tok.field {
+		case "type":
+			b.WriteString(`doc_type LIKE ? ESCAPE '\'`)
+			args = append(args, pat)
+		case "tag":
+			b.WriteString(`tags LIKE ? ESCAPE '\'`)
+			args = append(args, pat)
+		case "path":
+			b.WriteString(`(path LIKE ? ESCAPE '\' OR file_name LIKE ? ESCAPE '\')`)
+			args = append(args, pat, pat)
+		default:
+			b.WriteString(`(title LIKE ? ESCAPE '\' OR file_name LIKE ? ESCAPE '\' OR path LIKE ? ESCAPE '\' OR doc_type LIKE ? ESCAPE '\' OR tags LIKE ? ESCAPE '\' OR summary LIKE ? ESCAPE '\' OR extracted LIKE ? ESCAPE '\' OR full_text LIKE ? ESCAPE '\')`)
+			for j := 0; j < 8; j++ {
+				args = append(args, pat)
 			}
 		}
-		if ok {
+	}
+	rows, err := s.db.Query(b.String(), args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	keep := make(map[string]struct{})
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		keep[id] = struct{}{}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out := make([]rankedID, 0, len(keep))
+	for _, r := range ids {
+		if _, ok := keep[r.id]; ok {
 			out = append(out, r)
 			if len(out) >= maxHits {
 				break

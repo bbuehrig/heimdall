@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"heimdall/internal/extract"
 )
 
 const (
@@ -222,19 +224,30 @@ func (s *Store) IngestFile(absPath string) (*Document, bool, error) {
 	}
 
 	s.mu.Lock()
-	defer s.mu.Unlock()
-
 	existing, err := s.findByRelUnlocked(rel)
 	if err != nil {
+		s.mu.Unlock()
 		return nil, false, err
 	}
 
 	now := time.Now().UTC()
+	var doc *Document
+	changed := false
+	needExtract := false
+
 	if existing != nil {
 		if existing.CurrentHash == hash {
+			needBackfill := strings.TrimSpace(existing.PlainText) == ""
+			s.mu.Unlock()
+			if needBackfill {
+				if s.enrichPlainText(existing, absPath) {
+					_ = s.Save(existing)
+				}
+			}
 			return existing, false, nil
 		}
 		if err := s.snapshotUnlocked(existing, absPath, hash, size, now); err != nil {
+			s.mu.Unlock()
 			return nil, false, err
 		}
 		existing.CurrentHash = hash
@@ -243,32 +256,86 @@ func (s *Store) IngestFile(absPath string) (*Document, bool, error) {
 		existing.UpdatedAt = now
 		existing.NeedsAnalyze = true
 		existing.FileName = filepath.Base(absPath)
+		existing.PlainText = ""
+		existing.PlainTextSource = ""
 		if err := s.saveUnlocked(existing); err != nil {
+			s.mu.Unlock()
 			return nil, false, err
 		}
-		return existing, true, nil
+		doc = existing
+		changed = true
+		needExtract = true
+	} else {
+		doc = &Document{
+			ID:           uuid.NewString(),
+			RelativePath: rel,
+			FileName:     filepath.Base(absPath),
+			ContentType:  detectContentType(absPath),
+			CurrentHash:  hash,
+			VersionCount: 1,
+			SizeBytes:    size,
+			CreatedAt:    now,
+			UpdatedAt:    now,
+			NeedsAnalyze: true,
+			Extracted:    map[string]string{},
+		}
+		if err := s.snapshotUnlocked(doc, absPath, hash, size, now); err != nil {
+			s.mu.Unlock()
+			return nil, false, err
+		}
+		if err := s.saveUnlocked(doc); err != nil {
+			s.mu.Unlock()
+			return nil, false, err
+		}
+		changed = true
+		needExtract = true
 	}
+	s.mu.Unlock()
 
-	doc := &Document{
-		ID:           uuid.NewString(),
-		RelativePath: rel,
-		FileName:     filepath.Base(absPath),
-		ContentType:  detectContentType(absPath),
-		CurrentHash:  hash,
-		VersionCount: 1,
-		SizeBytes:    size,
-		CreatedAt:    now,
-		UpdatedAt:    now,
-		NeedsAnalyze: true,
-		Extracted:    map[string]string{},
+	if needExtract && s.enrichPlainText(doc, absPath) {
+		_ = s.Save(doc)
 	}
-	if err := s.snapshotUnlocked(doc, absPath, hash, size, now); err != nil {
-		return nil, false, err
+	return doc, changed, nil
+}
+
+// enrichPlainText fills PlainText from cheap extractors (no OCR). Returns true if set.
+func (s *Store) enrichPlainText(doc *Document, absPath string) bool {
+	if doc == nil {
+		return false
 	}
-	if err := s.saveUnlocked(doc); err != nil {
-		return nil, false, err
+	if strings.TrimSpace(doc.PlainText) != "" {
+		return false
 	}
-	return doc, true, nil
+	if doc.Analysis != nil && strings.TrimSpace(doc.Analysis.FullText) != "" {
+		doc.PlainText = doc.Analysis.FullText
+		doc.PlainTextSource = "analysis"
+		return true
+	}
+	src, text, err := extract.FileText(absPath)
+	if err != nil || strings.TrimSpace(text) == "" {
+		return false
+	}
+	doc.PlainText = text
+	doc.PlainTextSource = src
+	doc.UpdatedAt = time.Now().UTC()
+	return true
+}
+
+// SetPlainText stores extract/OCR body text for search reuse before/without LLM.
+func (s *Store) SetPlainText(id, text, source string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	doc, err := s.readDocUnlocked(id)
+	if err != nil {
+		return err
+	}
+	if doc == nil {
+		return fmt.Errorf("document %s not found", id)
+	}
+	doc.PlainText = text
+	doc.PlainTextSource = source
+	doc.UpdatedAt = time.Now().UTC()
+	return s.saveUnlocked(doc)
 }
 
 func (s *Store) findByRelUnlocked(rel string) (*Document, error) {
@@ -419,6 +486,12 @@ func (s *Store) ApplyAnalysis(id string, result *AnalysisResult) error {
 		}
 		if len(result.Extracted) > 0 {
 			doc.Extracted = result.Extracted
+		}
+		if strings.TrimSpace(result.FullText) != "" {
+			doc.PlainText = result.FullText
+			if doc.PlainTextSource == "" {
+				doc.PlainTextSource = "analysis"
+			}
 		}
 	}
 	doc.UpdatedAt = time.Now().UTC()

@@ -18,8 +18,12 @@ type Document struct {
 	Title        string            `json:"title,omitempty"`
 	Summary      string            `json:"summary,omitempty"`
 	Extracted    map[string]string `json:"extracted,omitempty"`
-	Analysis     *AnalysisResult   `json:"analysis,omitempty"`
-	NeedsAnalyze bool              `json:"needs_analyze"`
+	// PlainText is extract-once body text (office/pdf-text/txt/OCR) for search
+	// and classification reuse — filled on ingest or after OCR, before LLM.
+	PlainText       string `json:"plain_text,omitempty"`
+	PlainTextSource string `json:"plain_text_source,omitempty"`
+	Analysis        *AnalysisResult `json:"analysis,omitempty"`
+	NeedsAnalyze    bool            `json:"needs_analyze"`
 }
 
 // Version describes an immutable snapshot under .heimdall/versions.

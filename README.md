@@ -30,7 +30,7 @@ Brand assets (core + modules): [`brand/`](./brand/).
 1. **VAKT** watches `watch.paths` (fsnotify + poll), ingests new/changed files, and writes sidecars + immutable snapshots under `.heimdall/`.
 2. **Heimdall core** serves the HTTP API and UI on top of that store (list, open file, re-analyze, delete).
 3. **HUGINN** consumes ingest events: digital PDF text via Poppler, scans via Tesseract (vision LLM fallback), then classification/titles through Ollama.
-4. **MUNINN** maintains a derived SQLite FTS5 index (`.heimdall/muninn/index.db`) for fast search at tens of thousands of documents; rebuilt on drift, updated on ingest/analyze/delete.
+4. **MUNINN** maintains a derived SQLite FTS5 index (`.heimdall/muninn/index.db`) for fast search at tens of thousands of documents; incremental sync on startup, updated on ingest/analyze/delete. Plain text is extracted once onto the sidecar and reused for index + classification.
 5. **BIFROST** (planned) exports/integrations (DATEV, …).
 6. **SKALD** (planned) creates outbound invoices (PDF + e-invoice), writes them back to the filesystem so VAKT versions them like any other document.
 
@@ -71,7 +71,7 @@ Search tokens are AND-combined. Wildcards: `Mega*` (prefix, FTS), `*suche` / `a?
 ## Requirements
 
 - Go 1.25+ for local builds with `GOTOOLCHAIN=local` (module targets Go 1.25+)
-- MUNINN search uses embedded SQLite FTS5 via pure-Go `modernc.org/sqlite` (no CGO)
+- MUNINN search uses embedded SQLite FTS5 via pure-Go `modernc.org/sqlite` (no CGO); WAL + incremental sync
 - Optional: [Ollama](https://ollama.com) for HUGINN analysis
 - Optional: Poppler (`pdftotext`, `pdftoppm`) for PDF text/render
 - Optional: Tesseract (`deu+eng`) for scanned PDF OCR
@@ -241,6 +241,7 @@ Analysis / search text today:
 - `GET /api/health`
 - `GET /api/documents`
 - `GET /api/search?q=…&path_prefix=…` — MUNINN FTS5 search (AND tokens; wildcards; `type:` / `tag:` / `path:` filters; optional folder scope)
+- `GET /api/search/stream?q=…&path_prefix=…` — NDJSON stream of the same search (partial chunks, then `phase=done`)
 - `GET /api/documents/{id}`
 - `GET /api/documents/{id}/versions`
 - `GET /api/documents/{id}/file`

@@ -191,13 +191,24 @@ func (a *Analyzer) analyzeDocument(ctx context.Context, doc *storage.Document) *
 		AnalyzedAt: time.Now().UTC(),
 	}
 
-	media, err := loadMedia(path, a.cfg.MaxPages)
+	media, err := loadMedia(path, a.cfg.MaxPages, doc.PlainText, doc.PlainTextSource)
 	if err != nil {
 		result.Error = err.Error()
 		_ = a.store.ApplyAnalysis(doc.ID, result)
 		a.notifySaved(doc.ID)
 		a.log.Warn("media load failed", "id", doc.ID, "err", err)
 		return result
+	}
+
+	// Persist extract/OCR text before LLM so search works even if classify times out.
+	if media.Kind == "text" && strings.TrimSpace(media.Text) != "" {
+		if doc.PlainText != media.Text || doc.PlainTextSource != media.Source {
+			if err := a.store.SetPlainText(doc.ID, media.Text, media.Source); err == nil {
+				doc.PlainText = media.Text
+				doc.PlainTextSource = media.Source
+				a.notifySaved(doc.ID)
+			}
+		}
 	}
 
 	if media.Kind == "text" {
@@ -235,6 +246,11 @@ func (a *Analyzer) analyzeDocument(ctx context.Context, doc *storage.Document) *
 			}
 		}
 	}
+	if isGenericTitle(parsed.Title) {
+		if ft := titleFromFilename(path); ft != "" {
+			parsed.Title = ft
+		}
+	}
 	if parsed.Error != "" {
 		a.log.Warn("partial parse", "id", doc.ID, "err", parsed.Error)
 	}
@@ -253,9 +269,14 @@ func (a *Analyzer) runAnalysis(ctx context.Context, path string, media *mediaPay
 	case "image":
 		return a.analyzeImages(ctx, path, media)
 	default:
+		body, truncated := truncateForClassify(media.Text)
+		note := ""
+		if truncated {
+			note = "\nNote: only a prefix of a large document/spreadsheet is shown for classification; Heimdall keeps the extracted text separately."
+		}
 		return a.provider.AnalyzeText(ctx, TextRequest{
-			Prompt: analysisPrompt + "\nFilename: " + filepath.Base(path),
-			Body:   media.Text,
+			Prompt: analysisPrompt + "\nFilename: " + filepath.Base(path) + note,
+			Body:   body,
 		})
 	}
 }
@@ -306,9 +327,10 @@ func (a *Analyzer) analyzeImages(ctx context.Context, path string, media *mediaP
 	media.Kind = "text"
 	media.Source = "pdf-vision"
 	media.Text = a.maybeCorrectOCR(ctx, media)
+	body, _ := truncateForClassify(media.Text)
 	return a.provider.AnalyzeText(ctx, TextRequest{
 		Prompt: analysisPrompt + "\nFilename: " + filepath.Base(path) + "\nNote: text was OCR'd from a scanned document.",
-		Body:   media.Text,
+		Body:   body,
 	})
 }
 
@@ -317,10 +339,11 @@ func (a *Analyzer) maybeCorrectOCR(ctx context.Context, media *mediaPayload) str
 	if !a.cfg.CorrectOCR || text == "" || !isOCRSource(media.Source) {
 		return media.Text
 	}
-	a.log.Info("correcting OCR with LLM", "source", media.Source, "chars", len(text))
+	body, _ := truncateForClassify(text)
+	a.log.Info("correcting OCR with LLM", "source", media.Source, "chars", len(body))
 	raw, err := a.provider.AnalyzeText(ctx, TextRequest{
 		Prompt: ocrCorrectPrompt,
-		Body:   text,
+		Body:   body,
 	})
 	if err != nil {
 		a.log.Warn("OCR correction failed, keeping raw OCR", "err", err)

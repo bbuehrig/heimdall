@@ -2,6 +2,16 @@ package huginn
 
 import "testing"
 
+func TestTitleFromFilename(t *testing.T) {
+	got := titleFromFilename("test/Stromnetzbetreiber_20230725.xlsx")
+	if got != "Stromnetzbetreiber 20230725" {
+		t.Fatalf("got %q", got)
+	}
+	if !isGenericTitle("Dokument") || isGenericTitle("Rechnung 1") {
+		t.Fatal("generic title helper mismatch")
+	}
+}
+
 func TestCanonicalizeInvoiceTitle(t *testing.T) {
 	got := canonicalizeTitle("invoice", "de", "whatever", map[string]string{
 		"invoice_number": "R-00196",

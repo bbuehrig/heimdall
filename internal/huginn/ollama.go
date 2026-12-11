@@ -71,6 +71,7 @@ func (o *OllamaProvider) AnalyzeText(ctx context.Context, req TextRequest) (stri
 		Stream: false,
 		Options: map[string]any{
 			"temperature": 0.1,
+			"num_predict": 768, // classification JSON is small; avoid long stalls
 		},
 	}
 	return o.generate(ctx, body)

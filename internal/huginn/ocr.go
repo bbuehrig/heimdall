@@ -53,8 +53,8 @@ func ocrImageFile(path string) (string, error) {
 		return "", fmt.Errorf("tesseract not available")
 	}
 	// PSM 4: single column of variable-size text — better for certificates/apostilles
-	// than sparse uniform-block PSM 6 on noisy scans.
-	cmd := exec.Command("tesseract", path, "stdout", "-l", lang, "--psm", "4", "--dpi", "300")
+	// than sparse uniform-block PSM 6 on noisy scans. DPI inferred from PNG.
+	cmd := exec.Command("tesseract", path, "stdout", "-l", lang, "--psm", "4")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -62,6 +62,60 @@ func ocrImageFile(path string) (string, error) {
 		return "", fmt.Errorf("tesseract: %w (%s)", err, truncate(stderr.String(), 200))
 	}
 	return cleanupOCRText(stdout.String()), nil
+}
+
+// ocrPageFiles OCRs PDF page images in parallel (bounded), preserving order.
+func ocrPageFiles(paths []string) (string, error) {
+	if len(paths) == 0 {
+		return "", fmt.Errorf("no pages")
+	}
+	if len(paths) == 1 {
+		return ocrImageFile(paths[0])
+	}
+
+	workers := 3
+	if len(paths) < workers {
+		workers = len(paths)
+	}
+	type result struct {
+		i    int
+		text string
+		err  error
+	}
+	jobs := make(chan int, len(paths))
+	out := make(chan result, len(paths))
+	var wg sync.WaitGroup
+	for w := 0; w < workers; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range jobs {
+				text, err := ocrImageFile(paths[i])
+				out <- result{i: i, text: text, err: err}
+			}
+		}()
+	}
+	for i := range paths {
+		jobs <- i
+	}
+	close(jobs)
+	go func() {
+		wg.Wait()
+		close(out)
+	}()
+
+	parts := make([]string, len(paths))
+	for r := range out {
+		if r.err != nil {
+			return "", r.err
+		}
+		if len(paths) > 1 {
+			parts[r.i] = fmt.Sprintf("--- page %d ---\n%s", r.i+1, r.text)
+		} else {
+			parts[r.i] = r.text
+		}
+	}
+	return strings.TrimSpace(strings.Join(parts, "\n\n")), nil
 }
 
 func cleanupOCRText(s string) string {

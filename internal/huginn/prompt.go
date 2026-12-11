@@ -25,15 +25,20 @@ Use exactly this schema:
 }
 
 Rules:
+- ALWAYS return every top-level schema key (doc_type, title, summary, full_text,
+  tags, language, confidence, extracted). Do not invent alternate keys
+  (e.g. never use "classification" instead of doc_type/title/summary).
 - doc_type MUST be exactly one English enum value from the schema above.
   Never localize doc_type. Examples: German "Rechnung"/"Faktura" → "invoice";
   "Quittung"/"Beleg" → "receipt"; "Vertrag" → "contract"; "Brief" → "letter".
+  Spreadsheets, directories, tables, and lists → "other".
 - extracted.vendor = issuer/seller (who created the invoice).
   extracted.customer = bill-to / recipient (who pays).
   Do not swap them.
 - title should be short and patterned when possible:
   invoice: "Rechnung <invoice_number> – <vendor> an <customer>"
   receipt: "Beleg – <vendor>"
+  other/table: use column topic, e.g. "Stromnetzbetreiber" or "Kundenliste".
   Keep title free of filenames and random extra tokens.
 - summary: 1-3 sentences in the document language; do not just repeat the title.
 - Prefer German field values when the document is German.
