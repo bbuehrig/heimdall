@@ -87,10 +87,32 @@ html, body {
 }
 
 .header-search .search-hint {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
   margin: 0.35rem 0 0;
+  min-width: 0;
+}
+
+.header-search .search-hint #searchHintText {
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.search-hint-spinner {
+  width: 0.72rem;
+  height: 0.72rem;
+  border-radius: 50%;
+  border: 1.5px solid rgba(31, 111, 91, 0.22);
+  border-top-color: var(--accent);
+  flex-shrink: 0;
+  animation: spin 700ms linear infinite;
+}
+
+.search-hint-spinner[hidden] {
+  display: none;
 }
 
 .header-actions {
@@ -218,6 +240,24 @@ button:active {
   cursor: pointer;
   transition: transform 180ms var(--ease), border-color 180ms ease, box-shadow 180ms ease;
   animation: rise 520ms var(--ease) both;
+}
+
+.doc-row.is-streamed {
+  animation: stream-in 220ms var(--ease) both;
+}
+
+.search-scan-footer {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.65rem 0.25rem 0.15rem;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+@keyframes stream-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 .search-field {

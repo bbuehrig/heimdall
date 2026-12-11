@@ -20,13 +20,15 @@ import (
 type APIDeps struct {
 	ListDocuments   func() (any, error)
 	SearchDocuments func(q, pathPrefix string) (any, error)
-	GetDocument     func(id string) (any, error)
-	ListVersions    func(id string) (any, error)
-	AnalyzeDocument func(ctx context.Context, id string) (any, error)
-	OpenDocument    func(id string) (path string, contentType string, err error)
-	DeleteDocument  func(id string) error
-	HealthExtra     func() map[string]any
-	Static          fs.FS
+	// StreamSearchDocuments emits NDJSON SearchResult chunks (partial then done).
+	StreamSearchDocuments func(ctx context.Context, q, pathPrefix string, emit func(any) error) error
+	GetDocument           func(id string) (any, error)
+	ListVersions          func(id string) (any, error)
+	AnalyzeDocument       func(ctx context.Context, id string) (any, error)
+	OpenDocument          func(id string) (path string, contentType string, err error)
+	DeleteDocument        func(id string) error
+	HealthExtra           func() map[string]any
+	Static                fs.FS
 }
 
 func NewRouter(log *slog.Logger, deps APIDeps) http.Handler {
@@ -34,7 +36,9 @@ func NewRouter(log *slog.Logger, deps APIDeps) http.Handler {
 	r.Use(middleware.RequestID)
 	r.Use(middleware.RealIP)
 	r.Use(middleware.Recoverer)
-	r.Use(middleware.Timeout(120 * time.Second))
+	// Context deadline only — chi's Timeout middleware buffers the full response
+	// and breaks NDJSON streaming for /api/search/stream.
+	r.Use(softTimeout(120 * time.Second))
 	r.Use(requestLogger(log))
 
 	r.Get("/api/health", func(w http.ResponseWriter, req *http.Request) {
@@ -74,6 +78,41 @@ func NewRouter(log *slog.Logger, deps APIDeps) http.Handler {
 			return
 		}
 		writeJSON(w, http.StatusOK, res)
+	})
+
+	r.Get("/api/search/stream", func(w http.ResponseWriter, req *http.Request) {
+		if deps.StreamSearchDocuments == nil {
+			http.Error(w, "stream search not configured", http.StatusNotImplemented)
+			return
+		}
+		q := req.URL.Query().Get("q")
+		pathPrefix := req.URL.Query().Get("path_prefix")
+		w.Header().Set("Content-Type", "application/x-ndjson; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache, no-transform")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.WriteHeader(http.StatusOK)
+		flusher, _ := w.(http.Flusher)
+		enc := json.NewEncoder(w)
+		flush := func() {
+			if flusher != nil {
+				flusher.Flush()
+			}
+			if rc := http.NewResponseController(w); rc != nil {
+				_ = rc.Flush()
+			}
+		}
+		err := deps.StreamSearchDocuments(req.Context(), q, pathPrefix, func(chunk any) error {
+			if err := enc.Encode(chunk); err != nil {
+				return err
+			}
+			flush()
+			return nil
+		})
+		if err != nil {
+			// Headers may already be sent; best-effort trailing error line.
+			_ = enc.Encode(map[string]any{"error": err.Error(), "partial": false, "phase": "error"})
+			flush()
+		}
 	})
 
 	r.Get("/api/documents/{id}", func(w http.ResponseWriter, req *http.Request) {
@@ -147,6 +186,17 @@ func NewRouter(log *slog.Logger, deps APIDeps) http.Handler {
 	}
 
 	return r
+}
+
+// softTimeout cancels the request context after d without buffering the response body.
+func softTimeout(d time.Duration) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			ctx, cancel := context.WithTimeout(r.Context(), d)
+			defer cancel()
+			next.ServeHTTP(w, r.WithContext(ctx))
+		})
+	}
 }
 
 func requestLogger(log *slog.Logger) func(http.Handler) http.Handler {

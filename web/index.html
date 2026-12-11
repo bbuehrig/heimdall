@@ -27,7 +27,10 @@
         <input id="searchInput" type="search" placeholder="Suchen… Wildcards Mega* *suche ?" autocomplete="off" spellcheck="false" />
         <button type="button" class="scope-btn" id="searchScopeBtn" aria-pressed="false" title="Suchbereich">Überall</button>
       </label>
-      <p class="search-hint" id="searchHint">Immer sichtbar · Kontext: aktueller Ordner oder gesamtes Laufwerk</p>
+      <p class="search-hint" id="searchHint">
+        <span class="search-hint-spinner" id="searchHintSpinner" hidden aria-hidden="true"></span>
+        <span id="searchHintText">Immer sichtbar · Kontext: aktueller Ordner oder gesamtes Laufwerk</span>
+      </p>
     </div>
 
     <div class="header-actions">

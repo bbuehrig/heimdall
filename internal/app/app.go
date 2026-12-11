@@ -114,6 +114,11 @@ func (a *App) Run(ctx context.Context) error {
 		SearchDocuments: func(q, pathPrefix string) (any, error) {
 			return a.muninn.Search(q, muninn.Options{PathPrefix: pathPrefix})
 		},
+		StreamSearchDocuments: func(ctx context.Context, q, pathPrefix string, emit func(any) error) error {
+			return a.muninn.StreamSearch(ctx, q, muninn.Options{PathPrefix: pathPrefix}, func(res storage.SearchResult) error {
+				return emit(res)
+			})
+		},
 		GetDocument: func(id string) (any, error) {
 			return a.store.Get(id)
 		},

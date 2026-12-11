@@ -230,12 +230,15 @@ function enterGlyph() {
   return `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 }
 
-function createDocRow(doc, { index = 0, showPath = true, compact = false, matches = null } = {}) {
+function createDocRow(doc, { index = 0, showPath = true, compact = false, matches = null, streamed = false } = {}) {
   const row = document.createElement("article");
   row.className = compact ? "doc-row is-compact" : "doc-row";
+  if (streamed) row.classList.add("is-streamed");
   row.dataset.docId = doc.id;
   row.tabIndex = 0;
-  row.style.animationDelay = `${Math.min(index, 12) * 30}ms`;
+  if (!streamed) {
+    row.style.animationDelay = `${Math.min(index, 12) * 30}ms`;
+  }
   const title = doc.title || doc.file_name;
   const ext = fileExt(doc.file_name || doc.relative_path);
   const kind = fileKind(ext);
@@ -485,8 +488,19 @@ function leaveSearchView() {
 }
 
 function setSearchHint(html) {
-  const hint = document.getElementById("searchHint");
-  if (hint) hint.innerHTML = html;
+  const text = document.getElementById("searchHintText");
+  if (text) text.innerHTML = html;
+  else {
+    const hint = document.getElementById("searchHint");
+    if (hint) hint.innerHTML = html;
+  }
+}
+
+function setSearchHintSpinner(on) {
+  const spin = document.getElementById("searchHintSpinner");
+  if (!spin) return;
+  spin.hidden = !on;
+  spin.setAttribute("aria-hidden", on ? "false" : "true");
 }
 
 function setSearchLoading(on, query = "") {
@@ -496,6 +510,7 @@ function setSearchLoading(on, query = "") {
   chrome?.classList.toggle("is-loading", on);
   field?.classList.toggle("is-loading", on);
   chrome?.setAttribute("aria-busy", on ? "true" : "false");
+  setSearchHintSpinner(on);
   if (on) {
     const prefix = effectiveSearchPrefix();
     const scope = prefix ? ` in „${escapeHtml(prefix)}“` : "";
@@ -517,7 +532,26 @@ function renderSearchLoading(list, q) {
   `;
 }
 
-function renderSearch(list, hits) {
+function syncSearchScanFooter(list, { scanning, q, hitCount }) {
+  let footer = list.querySelector(".search-scan-footer");
+  if (!scanning) {
+    footer?.remove();
+    return;
+  }
+  if (!footer) {
+    footer = document.createElement("div");
+    footer.className = "search-scan-footer";
+    footer.setAttribute("role", "status");
+    footer.setAttribute("aria-live", "polite");
+    list.appendChild(footer);
+  }
+  footer.innerHTML = `
+    <span class="spinner" aria-hidden="true"></span>
+    <span>${hitCount > 0 ? "Weitere Treffer werden gesucht…" : `Noch keine Treffer — Scan läuft…`} <span class="meta">„${escapeHtml(q)}“</span></span>
+  `;
+}
+
+function renderSearch(list, hits, { scanning = false, append = false } = {}) {
   const q = searchQuery.trim();
   const prefix = effectiveSearchPrefix();
   const scopeNote = prefix
@@ -531,22 +565,68 @@ function renderSearch(list, hits) {
     return;
   }
   if (!hits || hits.length === 0) {
+    if (scanning) {
+      setSearchHint(`Suche läuft…${scopeNote}`);
+      // Keep existing rows if any; only show placeholder when list is empty of hits.
+      if (!list.querySelector("[data-doc-id]")) {
+        list.innerHTML = `
+          <div class="search-status" role="status" aria-live="polite">
+            <span class="spinner" aria-hidden="true"></span>
+            <div>
+              <p class="search-status-title">Noch keine Treffer — Scan läuft…</p>
+              <p class="meta">„${escapeHtml(q)}“</p>
+            </div>
+          </div>
+        `;
+      } else {
+        syncSearchScanFooter(list, { scanning: true, q, hitCount: 0 });
+      }
+      return;
+    }
     setSearchHint(`Keine Treffer${scopeNote}`);
     list.innerHTML = `<p class="empty">Keine Treffer für „${escapeHtml(q)}“${prefix ? ` unter „${escapeHtml(prefix)}“` : ""}.</p>`;
     return;
   }
+  const suffix = scanning ? " · Suche läuft…" : "";
   setSearchHint(
-    `${hits.length} ${hits.length === 1 ? "Treffer" : "Treffer"}${scopeNote}`
+    `${hits.length} ${hits.length === 1 ? "Treffer" : "Treffer"}${scopeNote}${suffix}`
   );
-  hits.forEach((hit, index) => {
-    list.appendChild(
-      createDocRow(hit, {
-        index,
-        showPath: true,
-        matches: hit.matches || [],
-      })
-    );
-  });
+
+  if (!append) {
+    list.innerHTML = "";
+    hits.forEach((hit, index) => {
+      list.appendChild(
+        createDocRow(hit, {
+          index,
+          showPath: true,
+          matches: hit.matches || [],
+        })
+      );
+    });
+    syncSearchScanFooter(list, { scanning, q, hitCount: hits.length });
+    return;
+  }
+
+  // Append-only: keep existing rows, add new ids, update scan footer.
+  list.querySelectorAll(".search-status, .empty").forEach((el) => el.remove());
+  const seen = new Set(
+    [...list.querySelectorAll("[data-doc-id]")].map((el) => el.dataset.docId)
+  );
+  let index = seen.size;
+  const footer = list.querySelector(".search-scan-footer");
+  for (const hit of hits) {
+    if (!hit?.id || seen.has(hit.id)) continue;
+    seen.add(hit.id);
+    const row = createDocRow(hit, {
+      index: index++,
+      showPath: true,
+      matches: hit.matches || [],
+      streamed: true,
+    });
+    if (footer) list.insertBefore(row, footer);
+    else list.appendChild(row);
+  }
+  syncSearchScanFooter(list, { scanning, q, hitCount: hits.length });
 }
 
 async function runSearch(q, { force = false } = {}) {
@@ -575,20 +655,73 @@ async function runSearch(q, { force = false } = {}) {
   enterSearchView();
   const seq = ++searchSeq;
   setSearchLoading(true, key);
+  searchHits = [];
+  list.classList.remove("is-folders", "is-columns");
   renderSearchLoading(list, key);
 
   try {
-    let url = `/api/search?q=${encodeURIComponent(key)}`;
+    let url = `/api/search/stream?q=${encodeURIComponent(key)}`;
     if (prefix) url += `&path_prefix=${encodeURIComponent(prefix)}`;
-    const res = await fetchJSON(url);
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (!res.body) throw new Error("no response body");
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = "";
+    let finalHits = [];
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (seq !== searchSeq) {
+        try {
+          await reader.cancel();
+        } catch (_) {
+          /* ignore */
+        }
+        return;
+      }
+      buf += decoder.decode(value, { stream: true });
+      const lines = buf.split("\n");
+      buf = lines.pop() || "";
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed) continue;
+        const chunk = JSON.parse(trimmed);
+        if (chunk.error) throw new Error(chunk.error);
+        finalHits = chunk.hits || [];
+        searchHits = finalHits;
+        if (currentView === "search") {
+          renderSearch(list, searchHits, {
+            scanning: !!chunk.partial,
+            append: true,
+          });
+          // Yield so the browser can paint between NDJSON chunks.
+          await new Promise((r) => requestAnimationFrame(r));
+        }
+        if (seq !== searchSeq) {
+          try {
+            await reader.cancel();
+          } catch (_) {
+            /* ignore */
+          }
+          return;
+        }
+      }
+    }
+    if (buf.trim() && seq === searchSeq) {
+      const chunk = JSON.parse(buf.trim());
+      if (chunk.error) throw new Error(chunk.error);
+      finalHits = chunk.hits || [];
+      searchHits = finalHits;
+    }
     if (seq !== searchSeq) return;
     lastSearchKey = cacheKey;
-    searchHits = res.hits || [];
+    searchHits = finalHits;
     setSearchLoading(false);
     if (currentView === "search") {
-      list.innerHTML = "";
-      list.classList.remove("is-folders", "is-columns");
-      renderSearch(list, searchHits);
+      renderSearch(list, searchHits, { scanning: false, append: true });
     }
   } catch (err) {
     if (seq !== searchSeq) return;
