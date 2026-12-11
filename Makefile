@@ -1,6 +1,6 @@
 # Heimdall — DOCUMENT INTELLIGENCE
 # Prefer Dagger for release builds:
-#   dagger call check --version=0.1.0 export --path=./dist
+#   dagger call check --version=0.0.1 export --path=./dist
 
 BINARY := heimdall
 BUILD_DIR := build

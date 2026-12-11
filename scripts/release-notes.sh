@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build GitHub Release notes from CHANGELOG.md.
 # Usage: scripts/release-notes.sh <version> > release-notes.md
-# Version may include a leading "v" (e.g. v0.1.0 or 0.1.0).
+# Version may include a leading "v" (e.g. v0.0.1 or 0.0.1).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

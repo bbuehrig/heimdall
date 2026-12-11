@@ -112,12 +112,12 @@ The image listens on `0.0.0.0:8787`, stores documents in the `/data` volume (map
 ### Plain Docker
 
 ```bash
-docker build --build-arg VERSION=0.1.0 -t heimdall:0.1.0 .
+docker build --build-arg VERSION=0.0.1 -t heimdall:0.0.1 .
 docker run --rm -p 8787:8787 \
   -v "$PWD/data:/data" \
   -v "$PWD/config.docker.yaml:/app/config.yaml:ro" \
   --add-host=host.docker.internal:host-gateway \
-  heimdall:0.1.0
+  heimdall:0.0.1
 ```
 
 ### Ollama from inside Docker
@@ -263,7 +263,7 @@ Install the [Dagger CLI](https://docs.dagger.io/install) (this repo targets **v0
 dagger call test
 
 # cross-build release binaries → ./dist
-dagger call check --version=0.1.0 export --path=./dist
+dagger call check --version=0.0.1 export --path=./dist
 
 # list targets
 dagger call targets
@@ -293,12 +293,12 @@ Release artifacts are named like `heimdall_darwin_arm64`, `heimdall_linux_amd64`
 Workflow: `.github/workflows/ci.yml`
 
 - **Push / PR**: `dagger call test`
-- **Tag `v*`** (e.g. `v0.1.0`): test + cross-build, then GitHub Release with `dist/*` and notes from `CHANGELOG.md`
+- **Tag `v*`** (e.g. `v0.0.1`): test + cross-build, then GitHub Release with `dist/*` and notes from `CHANGELOG.md`
 
 ```bash
 # after updating CHANGELOG.md + internal/version/version.go
-git tag v0.1.0
-git push origin v0.1.0
+git tag v0.0.1
+git push origin v0.0.1
 ```
 
 ## Config
