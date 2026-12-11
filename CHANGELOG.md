@@ -8,6 +8,7 @@ Current version: see `internal/version/version.go`.
 
 - **Brand**
   - Logo set in `brand/` for Heimdall, VAKT, HUGINN, MUNINN, BIFROST, and **SKALD**.
+  - Heimdall lockup claim updated to **DOCUMENT INTELLIGENCE** (no “LOCAL”).
   - Palette swatches (`swatch-*.svg`) for Ink / Forest / Terracotta / Paper.
   - Module collaboration diagram (`brand/architecture.svg`) for README.
 - **SKALD** (planned)
