@@ -10,6 +10,7 @@ import (
 	"strings"
 	"unicode"
 
+	"heimdall/internal/extract"
 	"heimdall/internal/storage"
 )
 
@@ -18,7 +19,7 @@ type mediaPayload struct {
 	Text         string
 	ImagesBase64 []string
 	MIMETypes    []string
-	Source       string // pdf-text | pdf-ocr | pdf-vision | image | image-ocr | text
+	Source       string // pdf-text | pdf-ocr | pdf-vision | image | image-ocr | text | docx | …
 }
 
 func loadMedia(path string, maxPages int) (*mediaPayload, error) {
@@ -118,8 +119,15 @@ func loadMedia(path string, maxPages int) (*mediaPayload, error) {
 		}, nil
 
 	default:
+		if extract.Supports(path) {
+			source, text, err := extract.OfficeText(path)
+			if err != nil {
+				return nil, err
+			}
+			return &mediaPayload{Kind: "text", Text: text, Source: source}, nil
+		}
 		if storage.IsOfficeBinary(path) {
-			return nil, fmt.Errorf("office document %s is ingested; text/vision extraction for this format is not available yet", ext)
+			return nil, fmt.Errorf("office document %s is ingested; text extraction for this format is not available yet", ext)
 		}
 		if !storage.IsSupportedDocument(path) {
 			return nil, fmt.Errorf("unsupported media type: %s", ext)

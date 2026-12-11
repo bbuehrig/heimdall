@@ -92,8 +92,9 @@ func ContentTypeForPath(path string) string {
 	return "application/octet-stream"
 }
 
-// IsOfficeBinary reports formats that are watched/versioned but not yet
-// directly readable by the vision/text analyzer without conversion.
+// IsOfficeBinary reports office/binary document formats watched by VAKT.
+// Most modern OOXML/ODF types are text-extractable by internal/extract;
+// legacy OLE binaries may need optional system tools (antiword, soffice, …).
 func IsOfficeBinary(path string) bool {
 	_, ok := officeBinaryExts[strings.ToLower(filepath.Ext(path))]
 	return ok

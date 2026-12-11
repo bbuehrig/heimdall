@@ -59,7 +59,7 @@ Open [http://127.0.0.1:8787](http://127.0.0.1:8787) after start.
 | **Aktivität** | Chronological document stream (newest first) |
 | **Ordner → Inhalt** | Browse one folder at a time; breadcrumbs + `..` match on-disk paths |
 | **Ordner → Spalten** | Miller columns along the path (context without a full tree) |
-| **Suche** | MUNINN FTS5 ranked search over title, path, type, tags, fields, summary, full text |
+| **Suche** | Always-visible header search (MUNINN FTS5); optional folder scope from Ordner view |
 | Search loading | Spinner + status text while the query is in flight |
 | Row click | Opens the working file (`GET /api/documents/{id}/file`) |
 | Info icon | Slide-in data drawer (outside click / Escape closes) |
@@ -75,6 +75,7 @@ Search tokens are AND-combined. Wildcards: `Mega*` (prefix, FTS), `*suche` / `a?
 - Optional: [Ollama](https://ollama.com) for HUGINN analysis
 - Optional: Poppler (`pdftotext`, `pdftoppm`) for PDF text/render
 - Optional: Tesseract (`deu+eng`) for scanned PDF OCR
+- Optional: `antiword` / `catdoc` / `xls2csv` / `catppt` or LibreOffice for legacy Office binaries
 - Optional: [Dagger](https://dagger.io) CLI for reproducible builds/CI
 - Optional: Docker / Docker Compose for container runs
 
@@ -228,13 +229,18 @@ Watched/versioned today:
 - Apple iWork: **Pages**, **Numbers**, **Keynote** (`.key`)
 - Text / mail: `txt`, `md`, `csv`, `rtf`, `eml`
 
-Vision OCR today: images, PDFs (via Poppler), plain text. Other office binaries are ingested first; conversion for analysis is planned.
+Analysis / search text today:
+
+- Images (OCR / vision), PDFs (Poppler + Tesseract / vision), plain text
+- **Office**: DOCX family, XLSX, PPTX, OpenDocument (ODT/ODS/ODP + flat FOD*), RTF
+- **iWork** (Pages/Numbers/Keynote): Preview.pdf inside the package when present
+- **Legacy** `.doc` / `.xls` / `.ppt`: optional system tools (`antiword`, `catdoc`, `xls2csv`, `catppt`) or LibreOffice (`soffice`)
 
 ## API
 
 - `GET /api/health`
 - `GET /api/documents`
-- `GET /api/search?q=…` — MUNINN FTS5 search (AND tokens; `type:` / `tag:` / `path:` filters)
+- `GET /api/search?q=…&path_prefix=…` — MUNINN FTS5 search (AND tokens; wildcards; `type:` / `tag:` / `path:` filters; optional folder scope)
 - `GET /api/documents/{id}`
 - `GET /api/documents/{id}/versions`
 - `GET /api/documents/{id}/file`

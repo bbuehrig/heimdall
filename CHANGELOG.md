@@ -25,8 +25,11 @@ Current version: see `internal/version/version.go`.
     (outside click / Escape closes), document delete with confirmation.
   - Views: **Aktivität** (chronological stream) and **Ordner** (single-folder browse with
     breadcrumbs from on-disk `relative_path`, plus optional **Spalten** / Miller columns).
-  - **Suche** UI calls MUNINN (`GET /api/search?q=`); AND tokens; wildcards (`*`, `?`);
+  - **Suche** always visible in the sticky header next to the logo; calls MUNINN
+    (`GET /api/search?q=` + optional `path_prefix`); AND tokens; wildcards (`*`, `?`);
     filters `type:` / `tag:` / `path:`; loading spinner while the query runs.
+  - Context search: in **Ordner** view (or after searching from there), queries default
+    to the current folder via indexed FTS `path` prefix — toggle **Überall** to widen.
   - UI poll every 8s only re-renders the document list when content actually changed
     (new/updated/deleted docs, analysis status, titles) — no flicker on idle watches.
   - `DELETE /api/documents/{id}` removes working copy, sidecar and versions.
@@ -48,7 +51,9 @@ Current version: see `internal/version/version.go`.
     `Rechnung <nr> – <vendor> an <customer>` for invoices.
   - Clear vendor/customer semantics (issuer vs. bill-to).
   - Concurrent analysis dedupe; `scripts/verify-ollama.sh` for local checks.
-  - Office binaries are ingested/versioned; content extraction planned next.
+  - **Office text extraction** via `internal/extract`: DOCX/DOCX-like, XLSX, PPTX,
+    ODT/ODS/ODP (+ flat FOD*), RTF; iWork via Preview.pdf + pdftotext when present;
+    legacy DOC/XLS/PPT via optional antiword/catdoc/xls2csv/catppt or LibreOffice.
 - **MUNINN**
   - SQLite FTS5 search index at `.heimdall/muninn/index.db` (pure Go `modernc.org/sqlite`).
   - Indexes title, path, type, tags, extracted fields, summary, and full text / OCR;
@@ -57,6 +62,7 @@ Current version: see `internal/version/version.go`.
   - Kept in sync on VAKT ingest, HUGINN analysis, and document delete; rebuilds on count drift.
   - Event fan-out is non-blocking so HUGINN load cannot stall indexing.
   - Designed for fast queries across tens of thousands of documents (top-N FTS, hydrate hits only).
+  - Optional folder scope (`path_prefix`) applied in the FTS/LIKE SQL (`path = ? OR path LIKE ?/%`).
 - **Storage**
   - Filesystem as source of truth; sidecars in `.heimdall/docs/`;
     immutable snapshots in `.heimdall/versions/`.
