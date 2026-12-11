@@ -242,6 +242,12 @@ button:active {
   animation: rise 520ms var(--ease) both;
 }
 
+.doc-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
 .doc-row.is-streamed {
   animation: stream-in 220ms var(--ease) both;
 }
@@ -752,6 +758,55 @@ button:active {
   margin: 0.85rem 0 0.25rem;
 }
 
+.version-list {
+  list-style: none;
+  margin: 0.35rem 0 1rem;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.version-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.55rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: rgba(255, 252, 245, 0.55);
+}
+
+.version-row.is-current {
+  border-color: rgba(31, 111, 91, 0.35);
+}
+
+.version-main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.version-main strong {
+  font-size: 0.92rem;
+}
+
+.version-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.version-actions .icon-btn {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.55rem;
+}
+
 @keyframes rise {
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
@@ -785,8 +840,9 @@ button:active {
   .doc-row {
     grid-template-columns: auto 1fr auto;
     grid-template-areas:
-      "icon main info"
-      "icon meta info";
+      "icon main actions"
+      "icon meta actions";
   }
   .badge { display: none; }
+  .doc-actions { grid-area: actions; }
 }

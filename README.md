@@ -6,7 +6,7 @@
   <img src="brand/heimdall-logo.jpg" alt="Heimdall logo" width="280" />
 </p>
 
-Heimdall is a local-first document intelligence system. Documents stay on the filesystem (local disk or NAS). Heimdall watches folders, versions files, and analyzes them with a local vision LLM.
+Heimdall is a local-first document intelligence system. Documents stay on the filesystem (local disk or NAS). Heimdall watches folders, versions files, and analyzes them with local LLMs (text + vision via Ollama).
 
 Brand assets (core + modules): [`brand/`](./brand/).
 
@@ -28,8 +28,8 @@ Brand assets (core + modules): [`brand/`](./brand/).
 </p>
 
 1. **VAKT** watches `watch.paths` (fsnotify + poll), ingests new/changed files, and writes sidecars + immutable snapshots under `.heimdall/`.
-2. **Heimdall core** serves the HTTP API and UI on top of that store (list, open file, re-analyze, delete).
-3. **HUGINN** consumes ingest events: digital PDF text via Poppler, scans via Tesseract (vision LLM fallback), then classification/titles through Ollama.
+2. **Heimdall core** serves the HTTP API and UI on top of that store (list, launch in default app, reveal in file manager, re-analyze, delete).
+3. **HUGINN** consumes ingest events: digital PDF text via Poppler, scans via Tesseract (vision LLM fallback), then classification/titles through a dedicated text model in Ollama.
 4. **MUNINN** maintains a derived SQLite FTS5 index (`.heimdall/muninn/index.db`) for fast search at tens of thousands of documents; incremental sync on startup, updated on ingest/analyze/delete. Plain text is extracted once onto the sidecar and reused for index + classification.
 5. **BIFROST** (planned) exports/integrations (DATEV, …).
 6. **SKALD** (planned) creates outbound invoices (PDF + e-invoice), writes them back to the filesystem so VAKT versions them like any other document.
@@ -61,8 +61,10 @@ Open [http://127.0.0.1:8787](http://127.0.0.1:8787) after start.
 | **Ordner → Spalten** | Miller columns along the path (context without a full tree) |
 | **Suche** | Always-visible header search (MUNINN FTS5); optional folder scope from Ordner view |
 | Search loading | Spinner + status text while the query is in flight |
-| Row click | Opens the working file (`GET /api/documents/{id}/file`) |
-| Info icon | Slide-in data drawer (outside click / Escape closes) |
+| Row click / Mit App öffnen | In-place editor (`POST …/launch`: macOS Word/Excel/LibreOffice, else Finder; Linux LibreOffice/xdg-open; Windows start). Office→Pages/Numbers alone is refused with a warning |
+| Im Dateimanager zeigen | Selects file in Finder/Explorer (`POST …/reveal`) |
+| Info icon | Slide-in data drawer with version history (timestamp, open, restore) |
+| Download | Serves/downloads working file via HTTP (`GET …/file`) — drawer only |
 | Delete | Confirmed `DELETE` removes working copy, sidecar, and versions |
 | Polling | Every ~8s; the list re-renders only when document content actually changed |
 
@@ -145,24 +147,29 @@ HUGINN does **not** embed a model. It calls an external LLM client over HTTP (ad
 
 Start the daemon (Desktop app or `ollama serve`). API default: `http://127.0.0.1:11434`.
 
-### 2. Pull a vision model
+### 2. Pull text + vision models
 
-OCR + classification need a **vision** (multimodal) model. Verified default:
+HUGINN uses **two** Ollama models:
+
+- **Text** — classification, titles, optional OCR correction (office / pdf-text / Tesseract output)
+- **Vision** — only as OCR fallback when Tesseract is unavailable or insufficient
 
 ```bash
 ollama serve   # if not already running
+ollama pull llama3.2:3b
 ollama pull llama3.2-vision:11b
 ```
 
-| Model | Notes |
-|-------|--------|
-| `llama3.2-vision:11b` | **Recommended** — strong German invoice OCR on Apple Silicon |
-| `llava` | Works, but weaker field extraction / more hallucination |
-| `qwen2.5vl` | Good alternative for vision OCR |
+| Role | Model | Notes |
+|------|--------|--------|
+| Text | `llama3.2:3b` | **Default** — fast JSON classification for extracted text |
+| Vision | `llama3.2-vision:11b` | **Default** — scan/image OCR fallback on Apple Silicon |
+| Vision alt | `llava` | Works, weaker field extraction |
+| Vision alt | `qwen2.5vl` | Good alternative for vision OCR |
 
 List local models: `ollama list`.
 
-Quick verify script:
+Quick verify script (checks both models):
 
 ```bash
 ./scripts/verify-ollama.sh
@@ -178,6 +185,7 @@ huginn:
   provider: ollama
   ollama_url: "http://127.0.0.1:11434"
   vision_model: llama3.2-vision:11b
+  text_model: llama3.2:3b
   timeout: 180s
   max_pages: 5
   workers: 1
@@ -233,7 +241,7 @@ Analysis / search text today:
 
 - Images (OCR / vision), PDFs (Poppler + Tesseract / vision), plain text
 - **Office**: DOCX family, XLSX, PPTX, OpenDocument (ODT/ODS/ODP + flat FOD*), RTF
-- **iWork** (Pages/Numbers/Keynote): Preview.pdf inside the package when present
+- **iWork** (Pages/Numbers/Keynote): Preview.pdf, or export via Pages/Numbers/Keynote on macOS, or OCR of `preview.jpg` (Tesseract)
 - **Legacy** `.doc` / `.xls` / `.ppt`: optional system tools (`antiword`, `catdoc`, `xls2csv`, `catppt`) or LibreOffice (`soffice`)
 
 ## API
@@ -244,7 +252,12 @@ Analysis / search text today:
 - `GET /api/search/stream?q=…&path_prefix=…` — NDJSON stream of the same search (partial chunks, then `phase=done`)
 - `GET /api/documents/{id}`
 - `GET /api/documents/{id}/versions`
+- `GET /api/documents/{id}/versions/{n}/file` — immutable snapshot
+- `POST /api/documents/{id}/versions/{n}/launch` — open snapshot copy in host app
+- `POST /api/documents/{id}/versions/{n}/restore` — write snapshot back to working path
 - `GET /api/documents/{id}/file`
+- `POST /api/documents/{id}/launch` — open working file with host default app (Word, Preview, Excel, …)
+- `POST /api/documents/{id}/reveal` — select working file in Finder / Explorer / file manager (host desktop)
 - `POST /api/documents/{id}/analyze`
 - `DELETE /api/documents/{id}`
 

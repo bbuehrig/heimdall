@@ -27,6 +27,7 @@ huginn:
   ollama_url: "http://host.docker.internal:11434"
   # Or bundled compose service: http://ollama:11434
   vision_model: llama3.2-vision:11b
+  text_model: llama3.2:3b
   timeout: 180s
   max_pages: 5
   workers: 1

@@ -41,8 +41,13 @@ func OfficeText(path string) (source, text string, err error) {
 		text, err = extractRTF(path)
 		source = "rtf"
 	case ".pages", ".numbers", ".key":
-		text, err = extractIWork(path)
-		source = "iwork"
+		var src string
+		text, src, err = extractIWork(path)
+		if src != "" {
+			source = src
+		} else {
+			source = "iwork"
+		}
 	case ".doc", ".dot", ".xls", ".xlt", ".ppt", ".pot", ".pps":
 		text, err = extractLegacyOffice(path)
 		source = "legacy-tools"
@@ -389,49 +394,6 @@ func stripRTF(s string) string {
 		}
 	}
 	return b.String()
-}
-
-func extractIWork(path string) (string, error) {
-	zr, err := zip.OpenReader(path)
-	if err != nil {
-		return "", fmt.Errorf("iWork package not a zip archive: %w", err)
-	}
-	defer zr.Close()
-	for _, f := range zr.File {
-		base := strings.ToLower(filepath.Base(f.Name))
-		if base != "preview.pdf" && !strings.HasSuffix(base, "preview.pdf") {
-			continue
-		}
-		tmp, err := os.CreateTemp("", "heimdall-iwork-*.pdf")
-		if err != nil {
-			return "", err
-		}
-		tmpName := tmp.Name()
-		rc, err := f.Open()
-		if err != nil {
-			_ = tmp.Close()
-			_ = os.Remove(tmpName)
-			return "", err
-		}
-		_, copyErr := io.Copy(tmp, io.LimitReader(rc, 32<<20))
-		_ = rc.Close()
-		_ = tmp.Close()
-		if copyErr != nil {
-			_ = os.Remove(tmpName)
-			return "", copyErr
-		}
-		defer os.Remove(tmpName)
-		if _, err := exec.LookPath("pdftotext"); err != nil {
-			return "", fmt.Errorf("iWork preview.pdf found but pdftotext missing")
-		}
-		cmd := exec.Command("pdftotext", "-layout", "-enc", "UTF-8", tmpName, "-")
-		out, err := cmd.CombinedOutput()
-		if err != nil {
-			return "", fmt.Errorf("pdftotext preview: %w", err)
-		}
-		return string(out), nil
-	}
-	return "", fmt.Errorf("iWork package has no Preview.pdf; convert to PDF/DOCX for analysis")
 }
 
 func extractLegacyOffice(path string) (string, error) {

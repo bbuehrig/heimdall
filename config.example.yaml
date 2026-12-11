@@ -27,9 +27,12 @@ huginn:
   enabled: true
   provider: ollama
   ollama_url: "http://127.0.0.1:11434"
-  # Vision model for OCR + classification (verified: llama3.2-vision:11b)
+  # Vision model for image/scan OCR fallback (verified: llama3.2-vision:11b)
   # Alternatives: llava (weaker OCR), qwen2.5vl
   vision_model: llama3.2-vision:11b
+  # Text model for classification / OCR correction from extracted plain text
+  # (office, pdf-text, tesseract). Faster and more reliable than vision for JSON.
+  text_model: llama3.2:3b
   timeout: 180s
   max_pages: 5
   workers: 1

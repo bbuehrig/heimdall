@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -26,9 +27,20 @@ type APIDeps struct {
 	ListVersions          func(id string) (any, error)
 	AnalyzeDocument       func(ctx context.Context, id string) (any, error)
 	OpenDocument          func(id string) (path string, contentType string, err error)
-	DeleteDocument        func(id string) error
-	HealthExtra           func() map[string]any
-	Static                fs.FS
+	// OpenVersion serves an immutable snapshot (1-based version number).
+	OpenVersion func(id string, number int) (path string, contentType string, err error)
+	// LaunchVersion opens a temp copy of a snapshot in the host editor.
+	LaunchVersion func(id string, number int) (any, error)
+	// RestoreVersion writes a snapshot back onto the working file.
+	RestoreVersion func(id string, number int) (any, error)
+	// RevealDocument opens the working file in the host file manager (Finder/Explorer).
+	RevealDocument func(id string) (path string, err error)
+	// LaunchDocument opens the working file with a host editor (Word/LibreOffice/…).
+	// Return value is typically osopen.Result (path, app, optional warning).
+	LaunchDocument func(id string) (any, error)
+	DeleteDocument func(id string) error
+	HealthExtra    func() map[string]any
+	Static         fs.FS
 }
 
 func NewRouter(log *slog.Logger, deps APIDeps) http.Handler {
@@ -139,6 +151,65 @@ func NewRouter(log *slog.Logger, deps APIDeps) http.Handler {
 		writeJSON(w, http.StatusOK, vers)
 	})
 
+	r.Get("/api/documents/{id}/versions/{n}/file", func(w http.ResponseWriter, req *http.Request) {
+		if deps.OpenVersion == nil {
+			http.NotFound(w, req)
+			return
+		}
+		n, err := strconv.Atoi(chi.URLParam(req, "n"))
+		if err != nil || n < 1 {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid version number"})
+			return
+		}
+		id := chi.URLParam(req, "id")
+		path, contentType, err := deps.OpenVersion(id, n)
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		if contentType != "" {
+			w.Header().Set("Content-Type", contentType)
+		}
+		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", filepath.Base(path)))
+		http.ServeFile(w, req, path)
+	})
+
+	r.Post("/api/documents/{id}/versions/{n}/launch", func(w http.ResponseWriter, req *http.Request) {
+		if deps.LaunchVersion == nil {
+			http.Error(w, "launch version not configured", http.StatusNotImplemented)
+			return
+		}
+		n, err := strconv.Atoi(chi.URLParam(req, "n"))
+		if err != nil || n < 1 {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid version number"})
+			return
+		}
+		res, err := deps.LaunchVersion(chi.URLParam(req, "id"), n)
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "result": res})
+	})
+
+	r.Post("/api/documents/{id}/versions/{n}/restore", func(w http.ResponseWriter, req *http.Request) {
+		if deps.RestoreVersion == nil {
+			http.Error(w, "restore not configured", http.StatusNotImplemented)
+			return
+		}
+		n, err := strconv.Atoi(chi.URLParam(req, "n"))
+		if err != nil || n < 1 {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid version number"})
+			return
+		}
+		doc, err := deps.RestoreVersion(chi.URLParam(req, "id"), n)
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "document": doc})
+	})
+
 	r.Post("/api/documents/{id}/analyze", func(w http.ResponseWriter, req *http.Request) {
 		id := chi.URLParam(req, "id")
 		res, err := deps.AnalyzeDocument(req.Context(), id)
@@ -163,8 +234,36 @@ func NewRouter(log *slog.Logger, deps APIDeps) http.Handler {
 		if contentType != "" {
 			w.Header().Set("Content-Type", contentType)
 		}
-		w.Header().Set("Content-Disposition", fmt.Sprintf("inline; filename=%q", filepath.Base(path)))
+		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", filepath.Base(path)))
 		http.ServeFile(w, req, path)
+	})
+
+	r.Post("/api/documents/{id}/reveal", func(w http.ResponseWriter, req *http.Request) {
+		if deps.RevealDocument == nil {
+			http.Error(w, "reveal not configured", http.StatusNotImplemented)
+			return
+		}
+		id := chi.URLParam(req, "id")
+		path, err := deps.RevealDocument(id)
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "path": path})
+	})
+
+	r.Post("/api/documents/{id}/launch", func(w http.ResponseWriter, req *http.Request) {
+		if deps.LaunchDocument == nil {
+			http.Error(w, "launch not configured", http.StatusNotImplemented)
+			return
+		}
+		id := chi.URLParam(req, "id")
+		res, err := deps.LaunchDocument(id)
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "result": res})
 	})
 
 	r.Delete("/api/documents/{id}", func(w http.ResponseWriter, req *http.Request) {
@@ -223,8 +322,9 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 
 func writeErr(w http.ResponseWriter, err error) {
 	status := http.StatusInternalServerError
-	if err.Error() == "document not found" {
+	msg := err.Error()
+	if msg == "document not found" || msg == "version not found" {
 		status = http.StatusNotFound
 	}
-	writeJSON(w, status, map[string]string{"error": err.Error()})
+	writeJSON(w, status, map[string]string{"error": msg})
 }

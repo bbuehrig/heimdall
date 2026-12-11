@@ -57,9 +57,12 @@ type HuginnConfig struct {
 	Provider    string   `yaml:"provider"` // ollama
 	OllamaURL   string   `yaml:"ollama_url"`
 	VisionModel string   `yaml:"vision_model"`
-	Timeout     Duration `yaml:"timeout"`
-	MaxPages    int      `yaml:"max_pages"`
-	Workers     int      `yaml:"workers"`
+	// TextModel classifies/corrects from plain text (office, OCR output).
+	// Empty falls back to VisionModel for backward compatibility.
+	TextModel string   `yaml:"text_model"`
+	Timeout   Duration `yaml:"timeout"`
+	MaxPages  int      `yaml:"max_pages"`
+	Workers   int      `yaml:"workers"`
 	// CorrectOCR asks the LLM to repair Tesseract/vision OCR text before classification.
 	CorrectOCR bool `yaml:"correct_ocr"`
 }
@@ -103,6 +106,7 @@ func DefaultConfig() Config {
 			Provider:    "ollama",
 			OllamaURL:   "http://127.0.0.1:11434",
 			VisionModel: "llama3.2-vision:11b",
+			TextModel:   "llama3.2:3b",
 			Timeout:     Duration(180 * time.Second),
 			MaxPages:    5,
 			Workers:     1,
@@ -157,6 +161,10 @@ func (c *Config) applyDefaults() {
 	}
 	if c.Huginn.VisionModel == "" {
 		c.Huginn.VisionModel = def.Huginn.VisionModel
+	}
+	if c.Huginn.TextModel == "" {
+		// Prefer dedicated text default; blank YAML key already means use default.
+		c.Huginn.TextModel = def.Huginn.TextModel
 	}
 	if c.Huginn.Timeout == 0 {
 		c.Huginn.Timeout = def.Huginn.Timeout

@@ -12,24 +12,30 @@ import (
 )
 
 type OllamaProvider struct {
-	baseURL    string
-	model      string
-	httpClient *http.Client
+	baseURL     string
+	visionModel string
+	textModel   string
+	httpClient  *http.Client
 }
 
-func NewOllamaProvider(baseURL, model string, timeout time.Duration) *OllamaProvider {
+func NewOllamaProvider(baseURL, visionModel, textModel string, timeout time.Duration) *OllamaProvider {
 	baseURL = strings.TrimRight(baseURL, "/")
+	if strings.TrimSpace(textModel) == "" {
+		textModel = visionModel
+	}
 	return &OllamaProvider{
-		baseURL: baseURL,
-		model:   model,
+		baseURL:     baseURL,
+		visionModel: visionModel,
+		textModel:   textModel,
 		httpClient: &http.Client{
 			Timeout: timeout,
 		},
 	}
 }
 
-func (o *OllamaProvider) Name() string  { return "ollama" }
-func (o *OllamaProvider) Model() string { return o.model }
+func (o *OllamaProvider) Name() string        { return "ollama" }
+func (o *OllamaProvider) TextModel() string   { return o.textModel }
+func (o *OllamaProvider) VisionModel() string { return o.visionModel }
 
 type ollamaGenerateRequest struct {
 	Model   string         `json:"model"`
@@ -47,7 +53,7 @@ type ollamaGenerateResponse struct {
 
 func (o *OllamaProvider) AnalyzeVision(ctx context.Context, req VisionRequest) (string, error) {
 	body := ollamaGenerateRequest{
-		Model:  o.model,
+		Model:  o.visionModel,
 		Prompt: req.Prompt,
 		Images: req.ImagesBase64,
 		Format: "json",
@@ -65,7 +71,7 @@ func (o *OllamaProvider) AnalyzeText(ctx context.Context, req TextRequest) (stri
 		prompt = prompt + "\n\n--- DOCUMENT TEXT ---\n" + req.Body
 	}
 	body := ollamaGenerateRequest{
-		Model:  o.model,
+		Model:  o.textModel,
 		Prompt: prompt,
 		Format: "json",
 		Stream: false,

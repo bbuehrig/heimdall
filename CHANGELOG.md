@@ -4,35 +4,42 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versioning follows [Semantic Versioning](https://semver.org/).
 Current version: see `internal/version/version.go`.
 
-### 0.0.2 – Search UX, extract-once, and indexing performance
+### 0.0.2 – Search, extract-once, desktop open, and versions
 
-- **Heimdall core / UI**
-  - **Suche** moved into the sticky header next to the logo (always visible).
-  - Context search: in **Ordner** view (or after searching from there), queries
-    default to the current folder via `path_prefix`; toggle **Überall** to widen.
-  - Progressive wildcard search via `GET /api/search/stream` (NDJSON): corpus is
-    scanned in small batches; hits append into the list as they arrive (no full
-    re-render flicker); header hint spinner + scan footer while searching.
-  - Soft request timeouts (no chi Timeout response buffering) so streams flush live.
-  - `GET /api/search` remains available for non-streaming clients.
-- **HUGINN**
-  - **Office text extraction** via `internal/extract`: DOCX family, XLSX, PPTX,
-    ODT/ODS/ODP (+ flat FOD*), RTF; iWork via Preview.pdf + pdftotext when present;
-    legacy DOC/XLS/PPT via optional antiword/catdoc/xls2csv/catppt or LibreOffice.
-  - **Extract-once:** cheap plain text stored on the sidecar (`plain_text`) at
-    ingest and reused by MUNINN + HUGINN; OCR text persisted before the LLM runs.
-  - Leaner OCR: PDF render long-edge 1800px; parallel Tesseract across pages.
-  - Large Excel/OCR bodies truncated for Ollama classify (~12k chars); fuller text
-    kept for search; filename fallback title when model JSON is weak.
+- **HUGINN models**
+  - Separate Ollama `text_model` (default `llama3.2:3b`) for classification / OCR
+    correction from plain text; `vision_model` (default `llama3.2-vision:11b`) only
+    for image/scan OCR fallback. Config: `huginn.text_model` / `huginn.vision_model`.
+- **Desktop open (native Heimdall)**
+  - **Mit App öffnen** (`POST /api/documents/{id}/launch`): row click opens the
+    working file in place. macOS: Microsoft Office → LibreOffice → Finder; clears
+    quarantine/MoTW so Save stays on the NAS path. Office formats handed only to
+    Pages/Numbers are refused with a warning (no round-trip). Linux: LibreOffice /
+    `xdg-open`. Windows: `start` + MoTW clear.
+  - **Im Dateimanager zeigen** (`POST /api/documents/{id}/reveal`): Finder /
+    Explorer / FreeDesktop select.
+  - Drawer **Download** (`GET …/file`, `Content-Disposition: attachment`).
+- **Versions**
+  - Drawer list with timestamp, size, hash (icon actions): download snapshot,
+    open historical copy in app, restore onto the working path.
+  - API: `GET/POST …/versions/{n}/file|launch|restore`.
+- **Search / UI**
+  - **Suche** in the sticky header; optional folder scope (`path_prefix`) from
+    Ordner view; **Überall** to widen.
+  - Progressive wildcard search via `GET /api/search/stream` (NDJSON, append-only
+    hits, hint spinner); soft timeouts so streams flush live.
+- **HUGINN extraction**
+  - Office text via `internal/extract` (DOCX/XLSX/PPTX, ODF, RTF, legacy tools).
+  - **iWork** (Pages/Numbers/Keynote): Preview.pdf → macOS app export →
+    `preview.jpg` Tesseract OCR (+ light IWA string scrape).
+  - **Extract-once** `plain_text` on sidecar; leaner parallel OCR; classify text
+    truncated (~12k chars) with filename title fallback.
 - **MUNINN**
-  - Prefers sidecar `plain_text` (avoids re-extracting office files on index).
-  - SQLite WAL + incremental sync by `updated_at` (no full rebuild on every drift).
-  - Optional folder scope (`path_prefix`) in FTS/LIKE SQL.
-  - Glob/`LIKE` wildcard scans batched for progressive streaming.
-- **Storage**
-  - Sidecar fields `plain_text` / `plain_text_source` for extract-once reuse.
+  - Prefers sidecar `plain_text`; SQLite WAL + incremental sync; `path_prefix`;
+    batched LIKE for streaming search.
 - **Docs**
-  - README/API notes for `path_prefix`, `/api/search/stream`, and extract-once.
+  - README/API notes for launch/reveal/versions, `path_prefix`, stream search,
+    extract-once, dual models.
 
 ### 0.0.1 – Initial Heimdall core
 

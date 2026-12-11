@@ -137,7 +137,47 @@ function openDocumentFile(id) {
   window.open(`/api/documents/${id}/file`, "_blank", "noopener,noreferrer");
 }
 
+function fileManagerLabel(os) {
+  switch (os) {
+    case "darwin":
+      return "Im Finder zeigen";
+    case "windows":
+      return "Im Explorer zeigen";
+    default:
+      return "Im Dateimanager zeigen";
+  }
+}
+
+const desktopHint =
+  "Hinweis: Funktioniert nur, wenn Heimdall nativ auf dem Desktop läuft (nicht headless in Docker).";
+
+async function revealDocument(id) {
+  return fetchJSON(`/api/documents/${id}/reveal`, { method: "POST" });
+}
+
+async function launchDocument(id) {
+  return fetchJSON(`/api/documents/${id}/launch`, { method: "POST" });
+}
+
+function launchWarningText(payload) {
+  const res = payload?.result || payload || {};
+  return res.warning || "";
+}
+
+async function launchDocumentOrAlert(id) {
+  try {
+    const payload = await launchDocument(id);
+    const warn = launchWarningText(payload);
+    if (warn) {
+      alert(warn);
+    }
+  } catch (err) {
+    alert(`${err.message}\n\n${desktopHint}`);
+  }
+}
+
 let lastHealthText = "";
+let hostOS = "";
 let lastDocsSignature = "";
 let cachedDocs = [];
 let currentView = "stream";
@@ -153,7 +193,8 @@ let searchLoading = false;
 let searchScopeMode = "auto"; // auto | all | folder
 
 const viewCopy = {
-  stream: "Neueste Dokumente chronologisch. Klick öffnet die Datei, das Info-Icon die Metadaten.",
+  stream:
+    "Neueste Dokumente chronologisch. Klick öffnet die Datei in der App; Finder- und Info-Icon rechts.",
   folders:
     "Nur der aktuelle Ordner – wie auf dem Laufwerk. Alternative: Spalten zeigen den Pfad nebeneinander.",
   search:
@@ -230,6 +271,22 @@ function enterGlyph() {
   return `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 }
 
+function revealGlyph() {
+  return `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3.5 8v9.5A1.5 1.5 0 0 0 5 19h14a1.5 1.5 0 0 0 1.5-1.5V10A1.5 1.5 0 0 0 19 8.5h-7.2L10.1 6.8A1.5 1.5 0 0 0 9 6.3H5A1.5 1.5 0 0 0 3.5 7.8V8z" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="15.2" cy="14.2" r="2.4" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M16.9 15.9l1.8 1.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
+}
+
+function downloadGlyph() {
+  return `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 4.5v10.2M8.2 11.2L12 15l3.8-3.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 18.5h14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`;
+}
+
+function appGlyph() {
+  return `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="3.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M8 12h8M12 8v8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`;
+}
+
+function restoreGlyph() {
+  return `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M7.2 8.2H4.4V5.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M5.2 12a6.8 6.8 0 1 0 1.5-4.3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M12 8.2v4.2l2.6 1.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+}
+
 function createDocRow(doc, { index = 0, showPath = true, compact = false, matches = null, streamed = false } = {}) {
   const row = document.createElement("article");
   row.className = compact ? "doc-row is-compact" : "doc-row";
@@ -256,6 +313,7 @@ function createDocRow(doc, { index = 0, showPath = true, compact = false, matche
     ? `${escapeHtml(doc.relative_path)} · v${doc.version_count} · ${fmtDate(doc.updated_at)}`
     : `v${doc.version_count} · ${fmtDate(doc.updated_at)}`;
 
+  const revealLabel = fileManagerLabel(hostOS);
   row.innerHTML = `
     <div class="type-icon kind-${escapeHtml(kind)}" title="${escapeHtml(ext ? `.${ext}` : "Datei")}">
       ${fileIcon(ext)}
@@ -266,23 +324,40 @@ function createDocRow(doc, { index = 0, showPath = true, compact = false, matche
       ${matchLine}
     </div>
     ${compact ? "" : badge}
-    <button type="button" class="icon-btn info-btn" data-info="${escapeHtml(doc.id)}" aria-label="Daten anzeigen" title="Daten anzeigen">
-      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-        <circle cx="12" cy="12" r="8.25" fill="none" stroke="currentColor" stroke-width="1.8"/>
-        <path d="M12 11v5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
-        <circle cx="12" cy="8.2" r="1" fill="currentColor"/>
-      </svg>
-    </button>
+    <div class="doc-actions">
+      <button type="button" class="icon-btn reveal-btn" data-reveal="${escapeHtml(doc.id)}" aria-label="${escapeHtml(revealLabel)}" title="${escapeHtml(revealLabel)}">
+        ${revealGlyph()}
+      </button>
+      <button type="button" class="icon-btn info-btn" data-info="${escapeHtml(doc.id)}" aria-label="Daten anzeigen" title="Daten anzeigen">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+          <circle cx="12" cy="12" r="8.25" fill="none" stroke="currentColor" stroke-width="1.8"/>
+          <path d="M12 11v5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          <circle cx="12" cy="8.2" r="1" fill="currentColor"/>
+        </svg>
+      </button>
+    </div>
   `;
 
   row.addEventListener("click", (ev) => {
-    if (ev.target.closest(".info-btn")) return;
-    openDocumentFile(doc.id);
+    if (ev.target.closest(".doc-actions")) return;
+    launchDocumentOrAlert(doc.id);
   });
   row.addEventListener("keydown", (ev) => {
     if (ev.key === "Enter" || ev.key === " ") {
       ev.preventDefault();
-      openDocumentFile(doc.id);
+      launchDocumentOrAlert(doc.id);
+    }
+  });
+  row.querySelector(".reveal-btn").addEventListener("click", async (ev) => {
+    ev.stopPropagation();
+    const btn = ev.currentTarget;
+    btn.disabled = true;
+    try {
+      await revealDocument(doc.id);
+    } catch (err) {
+      alert(`${err.message}\n\n${desktopHint}`);
+    } finally {
+      btn.disabled = false;
     }
   });
   row.querySelector(".info-btn").addEventListener("click", (ev) => {
@@ -290,6 +365,81 @@ function createDocRow(doc, { index = 0, showPath = true, compact = false, matche
     showDetail(doc.id);
   });
   return row;
+}
+
+function formatBytes(n) {
+  const x = Number(n) || 0;
+  if (x < 1024) return `${x} B`;
+  if (x < 1024 * 1024) return `${(x / 1024).toFixed(1)} KB`;
+  return `${(x / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function renderVersionList(docId, versions) {
+  const list = [...(versions || [])].reverse();
+  if (list.length === 0) {
+    return `<p class="empty">Keine Versionen.</p>`;
+  }
+  const rows = list
+    .map((v) => {
+      const current = v.number === (versions || []).length;
+      return `
+      <li class="version-row${current ? " is-current" : ""}" data-version="${v.number}">
+        <div class="version-main">
+          <strong>v${v.number}</strong>
+          <span class="meta">${escapeHtml(fmtDate(v.created_at))}${current ? " · aktuell" : ""}</span>
+          <span class="meta">${escapeHtml(formatBytes(v.size_bytes))}${v.hash ? ` · ${escapeHtml(v.hash)}` : ""}</span>
+        </div>
+        <div class="version-actions">
+          <button type="button" class="icon-btn version-open" data-n="${v.number}" aria-label="Download" title="Download">${downloadGlyph()}</button>
+          <button type="button" class="icon-btn version-launch" data-n="${v.number}" aria-label="Mit App öffnen" title="Mit App öffnen">${appGlyph()}</button>
+          ${current ? "" : `<button type="button" class="icon-btn version-restore" data-n="${v.number}" aria-label="Wiederherstellen" title="Wiederherstellen">${restoreGlyph()}</button>`}
+        </div>
+      </li>`;
+    })
+    .join("");
+  return `<ul class="version-list">${rows}</ul>`;
+}
+
+function bindVersionActions(docId, versions) {
+  drawerBody.querySelectorAll(".version-open").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const n = btn.getAttribute("data-n");
+      window.open(`/api/documents/${docId}/versions/${n}/file`, "_blank", "noopener,noreferrer");
+    });
+  });
+  drawerBody.querySelectorAll(".version-launch").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      btn.disabled = true;
+      try {
+        const payload = await fetchJSON(`/api/documents/${docId}/versions/${btn.getAttribute("data-n")}/launch`, {
+          method: "POST",
+        });
+        const warn = launchWarningText(payload);
+        if (warn) alert(warn);
+      } catch (err) {
+        alert(`${err.message}\n\n${desktopHint}`);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  });
+  drawerBody.querySelectorAll(".version-restore").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const n = btn.getAttribute("data-n");
+      const ver = (versions || []).find((v) => String(v.number) === String(n));
+      const label = ver ? `v${ver.number} (${fmtDate(ver.created_at)})` : `v${n}`;
+      if (!window.confirm(`Version ${label} als aktuelle Arbeitsdatei wiederherstellen?`)) return;
+      btn.disabled = true;
+      try {
+        await fetchJSON(`/api/documents/${docId}/versions/${n}/restore`, { method: "POST" });
+        await showDetail(docId);
+        await loadDocuments({ force: true });
+      } catch (err) {
+        alert(err.message);
+        btn.disabled = false;
+      }
+    });
+  });
 }
 
 function countTreeDocs(node) {
@@ -901,8 +1051,9 @@ async function loadHealth() {
   const el = document.getElementById("status");
   try {
     const h = await fetchJSON("/api/health");
-    const bits = [h.status, h.version ? `v${h.version}` : null, h.huginn?.model || null]
-      .filter(Boolean);
+    if (h.os) hostOS = h.os;
+    const huginnModel = h.huginn?.text_model || h.huginn?.vision_model || h.huginn?.model || null;
+    const bits = [h.status, h.version ? `v${h.version}` : null, huginnModel].filter(Boolean);
     const text = bits.join(" · ");
     if (text !== lastHealthText) {
       lastHealthText = text;
@@ -955,12 +1106,15 @@ async function showDetail(id) {
       <p><strong>Typ:</strong> ${escapeHtml(doc.doc_type || "—")}</p>
       <p><strong>Tags:</strong> ${(doc.tags || []).map(escapeHtml).join(", ") || "—"}</p>
       <p><strong>Summary:</strong> ${escapeHtml(doc.summary || analysis.summary || "—")}</p>
-      <p><strong>Versionen:</strong> ${(versions || []).length}</p>
       <div class="drawer-actions">
-        <button type="button" class="btn" id="openFileBtn">Dokument öffnen</button>
+        <button type="button" class="btn" id="launchFileBtn">Mit App öffnen</button>
+        <button type="button" class="btn" id="revealFileBtn">${escapeHtml(fileManagerLabel(hostOS))}</button>
+        <button type="button" class="btn" id="openFileBtn">Download</button>
         <button type="button" class="btn" id="analyzeBtn">Erneut analysieren</button>
         <button type="button" class="btn btn-danger" id="deleteBtn">Löschen</button>
       </div>
+      <h3>Versionen (${(versions || []).length})</h3>
+      ${renderVersionList(id, versions)}
       <h3>Extrahierte Felder</h3>
       <pre>${escapeHtml(JSON.stringify(extracted, null, 2))}</pre>
       <h3>Volltext / OCR</h3>
@@ -970,6 +1124,32 @@ async function showDetail(id) {
       <h3>Dokument JSON</h3>
       <pre>${escapeHtml(JSON.stringify(doc, null, 2))}</pre>
     `;
+    bindVersionActions(id, versions);
+    document.getElementById("launchFileBtn").addEventListener("click", async () => {
+      const btn = document.getElementById("launchFileBtn");
+      btn.disabled = true;
+      try {
+        await launchDocumentOrAlert(id);
+      } catch (err) {
+        alert(`${err.message}\n\n${desktopHint}`);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Mit App öffnen";
+      }
+    });
+    document.getElementById("revealFileBtn").addEventListener("click", async () => {
+      const btn = document.getElementById("revealFileBtn");
+      const label = fileManagerLabel(hostOS);
+      btn.disabled = true;
+      try {
+        await revealDocument(id);
+      } catch (err) {
+        alert(`${err.message}\n\n${desktopHint}`);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = label;
+      }
+    });
     document.getElementById("openFileBtn").addEventListener("click", () => openDocumentFile(id));
     document.getElementById("analyzeBtn").addEventListener("click", async () => {
       const btn = document.getElementById("analyzeBtn");

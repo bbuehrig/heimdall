@@ -65,7 +65,11 @@ func (a *Analyzer) Start(ctx context.Context) error {
 		a.drainPending(ctx)
 	}()
 
-	a.log.Info("started", "provider", a.provider.Name(), "model", a.provider.Model())
+	a.log.Info("started",
+		"provider", a.provider.Name(),
+		"text_model", a.provider.TextModel(),
+		"vision_model", a.provider.VisionModel(),
+	)
 	return nil
 }
 
@@ -175,7 +179,7 @@ func (a *Analyzer) analyzeDocument(ctx context.Context, doc *storage.Document) *
 		}
 		return &storage.AnalysisResult{
 			Provider: a.provider.Name(),
-			Model:    a.provider.Model(),
+			Model:    a.provider.TextModel(),
 			Error:    "analysis already in progress",
 		}
 	}
@@ -187,7 +191,7 @@ func (a *Analyzer) analyzeDocument(ctx context.Context, doc *storage.Document) *
 
 	result := &storage.AnalysisResult{
 		Provider:   a.provider.Name(),
-		Model:      a.provider.Model(),
+		Model:      a.provider.TextModel(),
 		AnalyzedAt: time.Now().UTC(),
 	}
 

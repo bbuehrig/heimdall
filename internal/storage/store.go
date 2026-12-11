@@ -387,7 +387,7 @@ func findVersionByHash(dir, hash string) string {
 	return ""
 }
 
-// ListVersions returns snapshot files for a document.
+// ListVersions returns snapshot files for a document (oldest → newest).
 func (s *Store) ListVersions(id string) ([]Version, error) {
 	dir := s.versionDir(id)
 	entries, err := os.ReadDir(dir)
@@ -398,7 +398,7 @@ func (s *Store) ListVersions(id string) ([]Version, error) {
 		return nil, err
 	}
 	out := make([]Version, 0, len(entries))
-	for i, e := range entries {
+	for _, e := range entries {
 		if e.IsDir() {
 			continue
 		}
@@ -406,21 +406,59 @@ func (s *Store) ListVersions(id string) ([]Version, error) {
 		if err != nil {
 			continue
 		}
+		fallback := info.ModTime().UTC()
 		out = append(out, Version{
-			Number:    i + 1,
 			FileName:  e.Name(),
 			SizeBytes: info.Size(),
-			CreatedAt: info.ModTime().UTC(),
+			CreatedAt: parseVersionCreatedAt(e.Name(), fallback),
 			Hash:      extractHashFromVersionName(e.Name()),
 		})
 	}
 	sort.Slice(out, func(i, j int) bool {
+		if out[i].CreatedAt.Equal(out[j].CreatedAt) {
+			return out[i].FileName < out[j].FileName
+		}
 		return out[i].CreatedAt.Before(out[j].CreatedAt)
 	})
 	for i := range out {
 		out[i].Number = i + 1
 	}
 	return out, nil
+}
+
+// VersionSnapshot returns the absolute path and metadata for version number (1-based).
+func (s *Store) VersionSnapshot(id string, number int) (string, Version, error) {
+	vers, err := s.ListVersions(id)
+	if err != nil {
+		return "", Version{}, err
+	}
+	for _, v := range vers {
+		if v.Number == number {
+			return filepath.Join(s.versionDir(id), v.FileName), v, nil
+		}
+	}
+	return "", Version{}, fmt.Errorf("version not found")
+}
+
+// RestoreVersion copies snapshot number onto the working file and re-ingests it.
+func (s *Store) RestoreVersion(id string, number int) (*Document, error) {
+	snap, _, err := s.VersionSnapshot(id, number)
+	if err != nil {
+		return nil, err
+	}
+	doc, err := s.Get(id)
+	if err != nil {
+		return nil, err
+	}
+	if doc == nil {
+		return nil, fmt.Errorf("document not found")
+	}
+	working := s.AbsPath(doc.RelativePath)
+	if err := copyFile(snap, working); err != nil {
+		return nil, err
+	}
+	out, _, err := s.IngestFile(working)
+	return out, err
 }
 
 func extractHashFromVersionName(name string) string {
@@ -431,6 +469,19 @@ func extractHashFromVersionName(name string) string {
 		return ""
 	}
 	return parts[len(parts)-1]
+}
+
+func parseVersionCreatedAt(name string, fallback time.Time) time.Time {
+	base := strings.TrimSuffix(name, filepath.Ext(name))
+	idx := strings.LastIndex(base, "-")
+	if idx <= 0 {
+		return fallback
+	}
+	t, err := time.Parse("20060102T150405Z", base[:idx])
+	if err != nil {
+		return fallback
+	}
+	return t.UTC()
 }
 
 func copyFile(src, dst string) error {

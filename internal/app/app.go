@@ -4,16 +4,19 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"time"
 
 	"heimdall/internal/core"
 	"heimdall/internal/huginn"
 	"heimdall/internal/muninn"
+	"heimdall/internal/osopen"
 	"heimdall/internal/storage"
 	"heimdall/internal/vakt"
 )
@@ -66,7 +69,12 @@ func New(cfg core.Config, log *slog.Logger, staticFS fs.FS) (*App, error) {
 	var provider huginn.Provider
 	switch cfg.Huginn.Provider {
 	case "", "ollama":
-		provider = huginn.NewOllamaProvider(cfg.Huginn.OllamaURL, cfg.Huginn.VisionModel, cfg.Huginn.Timeout.Std())
+		provider = huginn.NewOllamaProvider(
+			cfg.Huginn.OllamaURL,
+			cfg.Huginn.VisionModel,
+			cfg.Huginn.TextModel,
+			cfg.Huginn.Timeout.Std(),
+		)
 	default:
 		return nil, fmt.Errorf("unknown huginn provider: %s", cfg.Huginn.Provider)
 	}
@@ -146,6 +154,97 @@ func (a *App) Run(ctx context.Context) error {
 			}
 			return path, ct, nil
 		},
+		OpenVersion: func(id string, number int) (string, string, error) {
+			path, ver, err := a.store.VersionSnapshot(id, number)
+			if err != nil {
+				return "", "", err
+			}
+			doc, err := a.store.Get(id)
+			if err != nil {
+				return "", "", err
+			}
+			ct := "application/octet-stream"
+			if doc != nil && doc.ContentType != "" {
+				ct = doc.ContentType
+			} else {
+				ct = storage.ContentTypeForPath(ver.FileName)
+			}
+			return path, ct, nil
+		},
+		LaunchVersion: func(id string, number int) (any, error) {
+			snap, ver, err := a.store.VersionSnapshot(id, number)
+			if err != nil {
+				return nil, err
+			}
+			doc, err := a.store.Get(id)
+			if err != nil {
+				return nil, err
+			}
+			base := "document"
+			if doc != nil && doc.FileName != "" {
+				base = doc.FileName
+			}
+			ext := filepath.Ext(ver.FileName)
+			if ext == "" {
+				ext = filepath.Ext(base)
+			}
+			idShort := id
+			if len(idShort) > 8 {
+				idShort = idShort[:8]
+			}
+			tmp := filepath.Join(os.TempDir(), fmt.Sprintf("heimdall-%s-v%d%s", idShort, number, ext))
+			if err := copyFileLocal(snap, tmp); err != nil {
+				return nil, err
+			}
+			res, err := osopen.Open(tmp)
+			if err != nil {
+				return res, err
+			}
+			res.Path = tmp
+			if res.Warning == "" {
+				res.Warning = fmt.Sprintf("Historische Version %d als Kopie geöffnet — Speichern ändert nicht das Original. Nutze „Wiederherstellen“ für den Working-Pfad.", number)
+			}
+			return res, nil
+		},
+		RestoreVersion: func(id string, number int) (any, error) {
+			doc, err := a.store.RestoreVersion(id, number)
+			if err != nil {
+				return nil, err
+			}
+			if a.muninn != nil && doc != nil {
+				_ = a.muninn.Upsert(doc)
+			}
+			return doc, nil
+		},
+		RevealDocument: func(id string) (string, error) {
+			doc, err := a.store.Get(id)
+			if err != nil {
+				return "", err
+			}
+			if doc == nil {
+				return "", huginn.ErrNotFound
+			}
+			path := a.store.AbsPath(doc.RelativePath)
+			if err := osopen.RevealOrOpenDir(path); err != nil {
+				return path, err
+			}
+			return path, nil
+		},
+		LaunchDocument: func(id string) (any, error) {
+			doc, err := a.store.Get(id)
+			if err != nil {
+				return nil, err
+			}
+			if doc == nil {
+				return nil, huginn.ErrNotFound
+			}
+			path := a.store.AbsPath(doc.RelativePath)
+			res, err := osopen.Open(path)
+			if err != nil {
+				return res, err
+			}
+			return res, nil
+		},
 		DeleteDocument: func(id string) error {
 			if err := a.store.Delete(id); err != nil {
 				return err
@@ -157,11 +256,13 @@ func (a *App) Run(ctx context.Context) error {
 			return map[string]any{
 				"data_dir": a.cfg.DataDir,
 				"watch":    a.store.Root(),
+				"os":       runtime.GOOS,
 				"huginn": map[string]any{
-					"enabled":     a.cfg.Huginn.Enabled,
-					"provider":    a.cfg.Huginn.Provider,
-					"model":       a.cfg.Huginn.VisionModel,
-					"correct_ocr": a.cfg.Huginn.CorrectOCR,
+					"enabled":      a.cfg.Huginn.Enabled,
+					"provider":     a.cfg.Huginn.Provider,
+					"vision_model": a.cfg.Huginn.VisionModel,
+					"text_model":   a.cfg.Huginn.TextModel,
+					"correct_ocr":  a.cfg.Huginn.CorrectOCR,
 				},
 				"muninn": map[string]any{
 					"indexed": indexed,
@@ -201,6 +302,23 @@ func (a *App) Run(ctx context.Context) error {
 	case err := <-errCh:
 		return err
 	}
+}
+
+func copyFileLocal(src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	if err != nil {
+		return err
+	}
+	defer out.Close()
+	if _, err := io.Copy(out, in); err != nil {
+		return err
+	}
+	return out.Close()
 }
 
 func fanOutEvents(ctx context.Context, in <-chan vakt.Event, outs ...chan<- vakt.Event) {
