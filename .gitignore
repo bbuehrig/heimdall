@@ -8,4 +8,5 @@ config.yaml
 .DS_Store
 .idea/
 *.iml
+.cursor/
 release-notes.md
