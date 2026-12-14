@@ -3,6 +3,8 @@ window.HeimdallI18n = window.HeimdallI18n || {};
 HeimdallI18n.locales = {
   "en": {
     "reload": "Refresh",
+    "help": "Help",
+    "helpTitle": "User guide",
     "searchPlaceholder": "Search… Wildcards Mega* *find ?",
     "searchHint": "Always visible · Scope: current folder or entire drive",
     "searchEverywhere": "Everywhere",
@@ -104,6 +106,8 @@ HeimdallI18n.locales = {
   },
   "de": {
     "reload": "Aktualisieren",
+    "help": "Hilfe",
+    "helpTitle": "Benutzerhandbuch",
     "searchPlaceholder": "Suchen… Wildcards Mega* *suche ?",
     "searchHint": "Immer sichtbar · Kontext: aktueller Ordner oder gesamtes Laufwerk",
     "searchEverywhere": "Überall",
@@ -198,13 +202,15 @@ HeimdallI18n.locales = {
     "docsCountOne": "{n} Dokument",
     "docsCountMany": "{n} Dokumente",
     "searchingDocuments": "Dokumente werden durchsucht…",
-    "searchPromptEmpty": "Suchbegriff eingeben — z. B. <code>Acme</code>, <code>Mega*</code> oder <code>type:invoice</code>.",
+    "searchPromptEmpty": "Suchbegriff eingeben — z. B. <code>Acme</code>, <code>Mega*</code> oder <code>type:tax</code>.",
     "noHitsHint": "Keine Treffer{scope}",
     "deleting": "Lösche…",
     "inFolderQuoted": " in „{path}“"
   },
   "nl": {
     "reload": "Vernieuwen",
+    "help": "Help",
+    "helpTitle": "Handleiding",
     "searchPlaceholder": "Zoeken… jokers Mega* *zoek ?",
     "searchHint": "Altijd zichtbaar · Bereik: huidige map of hele schijf",
     "searchEverywhere": "Overal",
@@ -306,6 +312,8 @@ HeimdallI18n.locales = {
   },
   "fr": {
     "reload": "Actualiser",
+    "help": "Aide",
+    "helpTitle": "Guide utilisateur",
     "searchPlaceholder": "Rechercher… jokers Mega* *cherche ?",
     "searchHint": "Toujours visible · Portée : dossier actuel ou tout le disque",
     "searchEverywhere": "Partout",
@@ -407,6 +415,8 @@ HeimdallI18n.locales = {
   },
   "es": {
     "reload": "Actualizar",
+    "help": "Ayuda",
+    "helpTitle": "Guía de usuario",
     "searchPlaceholder": "Buscar… comodines Mega* *busca ?",
     "searchHint": "Siempre visible · Ámbito: carpeta actual o todo el disco",
     "searchEverywhere": "Todas partes",
@@ -508,6 +518,8 @@ HeimdallI18n.locales = {
   },
   "pt": {
     "reload": "Atualizar",
+    "help": "Ajuda",
+    "helpTitle": "Guia do utilizador",
     "searchPlaceholder": "Pesquisar… curingas Mega* *busca ?",
     "searchHint": "Sempre visível · Âmbito: pasta atual ou unidade inteira",
     "searchEverywhere": "Tudo",
@@ -609,6 +621,8 @@ HeimdallI18n.locales = {
   },
   "it": {
     "reload": "Aggiorna",
+    "help": "Guida",
+    "helpTitle": "Manuale utente",
     "searchPlaceholder": "Cerca… jolly Mega* *cerca ?",
     "searchHint": "Sempre visibile · Ambito: cartella corrente o intero disco",
     "searchEverywhere": "Ovunque",
@@ -710,6 +724,8 @@ HeimdallI18n.locales = {
   },
   "el": {
     "reload": "Ανανέωση",
+    "help": "Βοήθεια",
+    "helpTitle": "Οδηγός χρήσης",
     "searchPlaceholder": "Αναζήτηση… μπαλαντέρ Mega* *εύρεση ?",
     "searchHint": "Πάντα ορατό · Εύρος: τρέχοντος φάκελος ή ολόκληρος δίσκος",
     "searchEverywhere": "Παντού",
@@ -811,6 +827,8 @@ HeimdallI18n.locales = {
   },
   "da": {
     "reload": "Opdater",
+    "help": "Hjælp",
+    "helpTitle": "Brugervejledning",
     "searchPlaceholder": "Søg… jokertegn Mega* *søg ?",
     "searchHint": "Altid synlig · Omfang: aktuel mappe eller hele drevet",
     "searchEverywhere": "Overalt",
@@ -912,6 +930,8 @@ HeimdallI18n.locales = {
   },
   "sv": {
     "reload": "Uppdatera",
+    "help": "Hjälp",
+    "helpTitle": "Användarhandbok",
     "searchPlaceholder": "Sök… jokertecken Mega* *hitta ?",
     "searchHint": "Alltid synlig · Omfattning: aktuell mapp eller hela enheten",
     "searchEverywhere": "Överallt",
@@ -1013,6 +1033,8 @@ HeimdallI18n.locales = {
   },
   "pl": {
     "reload": "Odśwież",
+    "help": "Pomoc",
+    "helpTitle": "Podręcznik",
     "searchPlaceholder": "Szukaj… wieloznaczne Mega* *szukaj ?",
     "searchHint": "Zawsze widoczne · Zakres: bieżący folder lub cały dysk",
     "searchEverywhere": "Wszędzie",
@@ -1114,6 +1136,8 @@ HeimdallI18n.locales = {
   },
   "ru": {
     "reload": "Обновить",
+    "help": "Справка",
+    "helpTitle": "Руководство",
     "searchPlaceholder": "Поиск… шаблоны Mega* *поиск ?",
     "searchHint": "Всегда видно · Область: текущая папка или весь диск",
     "searchEverywhere": "Везде",
@@ -1215,6 +1239,8 @@ HeimdallI18n.locales = {
   },
   "uk": {
     "reload": "Оновити",
+    "help": "Довідка",
+    "helpTitle": "Посібник",
     "searchPlaceholder": "Пошук… шаблони Mega* *знайти ?",
     "searchHint": "Завжди видно · Обсяг: поточна папка або весь диск",
     "searchEverywhere": "Скрізь",
@@ -1316,6 +1342,8 @@ HeimdallI18n.locales = {
   },
   "cs": {
     "reload": "Obnovit",
+    "help": "Nápověda",
+    "helpTitle": "Uživatelská příručka",
     "searchPlaceholder": "Hledat… zástupné Mega* *hledej ?",
     "searchHint": "Vždy viditelné · Rozsah: aktuální složka nebo celý disk",
     "searchEverywhere": "Všude",
@@ -1417,6 +1445,8 @@ HeimdallI18n.locales = {
   },
   "hu": {
     "reload": "Frissítés",
+    "help": "Súgó",
+    "helpTitle": "Felhasználói kézikönyv",
     "searchPlaceholder": "Keresés… helyettesítők Mega* *keres ?",
     "searchHint": "Mindig látható · Hatókör: aktuális mappa vagy teljes meghajtó",
     "searchEverywhere": "Mindenhol",
@@ -1518,6 +1548,8 @@ HeimdallI18n.locales = {
   },
   "ro": {
     "reload": "Reîmprospătează",
+    "help": "Ajutor",
+    "helpTitle": "Ghid utilizator",
     "searchPlaceholder": "Caută… wildcard Mega* *găsește ?",
     "searchHint": "Mereu vizibil · Domeniu: folderul curent sau întregul disc",
     "searchEverywhere": "Pretutindeni",
@@ -1619,6 +1651,8 @@ HeimdallI18n.locales = {
   },
   "tr": {
     "reload": "Yenile",
+    "help": "Yardım",
+    "helpTitle": "Kullanım kılavuzu",
     "searchPlaceholder": "Ara… joker Mega* *bul ?",
     "searchHint": "Her zaman görünür · Kapsam: geçerli klasör veya tüm sürücü",
     "searchEverywhere": "Her yerde",
@@ -1720,6 +1754,8 @@ HeimdallI18n.locales = {
   },
   "ar": {
     "reload": "تحديث",
+    "help": "مساعدة",
+    "helpTitle": "دليل المستخدم",
     "searchPlaceholder": "بحث… أحرف بديلة Mega* *اعثر ?",
     "searchHint": "ظاهر دائمًا · النطاق: المجلد الحالي أو القرص بالكامل",
     "searchEverywhere": "في كل مكان",
@@ -1821,6 +1857,8 @@ HeimdallI18n.locales = {
   },
   "zh": {
     "reload": "刷新",
+    "help": "帮助",
+    "helpTitle": "用户指南",
     "searchPlaceholder": "搜索… 通配符 Mega* *查找 ?",
     "searchHint": "始终可见 · 范围：当前文件夹或整个驱动器",
     "searchEverywhere": "全部",
@@ -1922,6 +1960,8 @@ HeimdallI18n.locales = {
   },
   "ja": {
     "reload": "更新",
+    "help": "ヘルプ",
+    "helpTitle": "ユーザーガイド",
     "searchPlaceholder": "検索… ワイルドカード Mega* *検索 ?",
     "searchHint": "常に表示 · 範囲：現在のフォルダまたはドライブ全体",
     "searchEverywhere": "すべて",
@@ -2023,6 +2063,8 @@ HeimdallI18n.locales = {
   },
   "ko": {
     "reload": "새로고침",
+    "help": "도움말",
+    "helpTitle": "사용자 가이드",
     "searchPlaceholder": "검색… 와일드카드 Mega* *찾기 ?",
     "searchHint": "항상 표시 · 범위: 현재 폴더 또는 전체 드라이브",
     "searchEverywhere": "전체",
@@ -2124,6 +2166,8 @@ HeimdallI18n.locales = {
   },
   "hi": {
     "reload": "रीफ़्रेश",
+    "help": "सहायता",
+    "helpTitle": "उपयोगकर्ता गाइड",
     "searchPlaceholder": "खोजें… वाइल्डकार्ड Mega* *खोज ?",
     "searchHint": "हमेशा दिखे · दायरा: वर्तमान फ़ोल्डर या पूरा ड्राइव",
     "searchEverywhere": "सब जगह",
@@ -2225,6 +2269,8 @@ HeimdallI18n.locales = {
   },
   "ne": {
     "reload": "रिफ्रेस",
+    "help": "मद्दत",
+    "helpTitle": "प्रयोगकर्ता गाइड",
     "searchPlaceholder": "खोज्नुहोस्… वाइल्डकार्ड Mega* *खोज ?",
     "searchHint": "सधैं देखिने · दायरा: हालको फोल्डर वा सम्पूर्ण ड्राइभ",
     "searchEverywhere": "सबैतिर",

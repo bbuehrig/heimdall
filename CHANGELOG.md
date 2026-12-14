@@ -48,6 +48,23 @@ Current version: see `internal/version/version.go`.
   - Batch counter advances as each document leaves `NeedsAnalyze`; queue growth
     mid-run raises `total`.
   - Health poll every 1s; document list refreshes while the queue is busy.
+- **UI – session continuity**
+  - Default view is **Folders** (not Activity).
+  - Last view, folder path, Contents/Columns mode, search query, and search
+    scope are restored from `localStorage` after reload or Heimdall restart.
+- **Documentation**
+  - Bilingual **user handbooks** (usage-first; install/config as one chapter):
+    [`docs/en/USER_GUIDE.md`](./docs/en/USER_GUIDE.md) and
+    [`docs/de/BENUTZERHANDBUCH.md`](./docs/de/BENUTZERHANDBUCH.md),
+    with UI screenshots under [`docs/images/`](./docs/images/)
+    (synthetic demo data only, not live customer files).
+  - Guides are embedded and open from the UI via **Help** / **Hilfe**
+    (`GET /api/docs/{lang}`); screenshots at `/docs/images/…`; DE/EN switch
+    in the help drawer.
+  - Search examples use English `type:` keys (`type:tax`, not localized
+    `type:steuer`); DE empty-search prompt matches.
+  - Cursor rule keeps CHANGELOG, README, and both guides in sync on behaviour
+    changes.
 
 ### 0.1.0 – Multilingual UI
 

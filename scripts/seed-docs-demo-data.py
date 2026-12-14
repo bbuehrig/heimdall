@@ -1,0 +1,288 @@
+#!/usr/bin/env python3
+"""Create a fake Heimdall data tree for handbook screenshots (no real PII)."""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import shutil
+import uuid
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+ROOT = Path("/tmp/heimdall-demo-data")
+DOCS = ROOT / ".heimdall" / "docs"
+VERS = ROOT / ".heimdall" / "versions"
+
+SAMPLES = [
+    {
+        "path": "Rechnungen/2024/2024-03-12 Rechnung Harbor Supplies.pdf",
+        "type": "invoice",
+        "title": "Rechnung R-10428 – Harbor Supplies an Nordlicht GmbH",
+        "tags": ["rechnung", "einkauf"],
+        "summary": "Lieferung Büromaterial und IT-Zubehör für März 2024.",
+        "extracted": {
+            "vendor": "Harbor Supplies GmbH",
+            "customer": "Nordlicht GmbH",
+            "date": "2024-03-12",
+            "amount": "1284.50",
+            "currency": "EUR",
+            "invoice_number": "R-10428",
+            "iban": "DE02120300000000202051",
+        },
+        "text": "Rechnung R-10428\nHarbor Supplies GmbH\nAn: Nordlicht GmbH\nBetrag: 1.284,50 EUR\nIBAN DE02 1203 0000 0000 2020 51\n",
+    },
+    {
+        "path": "Rechnungen/2024/2024-02-01 Rechnung Contoso Cloud.pdf",
+        "type": "invoice",
+        "title": "Rechnung INV-8891 – Contoso Cloud an Nordlicht GmbH",
+        "tags": ["rechnung", "saas"],
+        "summary": "Monatsabo für Contoso Cloud Business.",
+        "extracted": {
+            "vendor": "Contoso Cloud Ltd",
+            "customer": "Nordlicht GmbH",
+            "date": "2024-02-01",
+            "amount": "89.00",
+            "currency": "EUR",
+            "invoice_number": "INV-8891",
+            "iban": "",
+        },
+        "text": "Invoice INV-8891 Contoso Cloud Business 89.00 EUR\n",
+    },
+    {
+        "path": "Bank/Kontoauszug/Konto_Demo-Auszug_2024_003.pdf",
+        "type": "bank",
+        "title": "Kontoauszug 3/2024 – Musterbank Nord",
+        "tags": ["kontoauszug", "bank"],
+        "summary": "Monatlicher Kontoauszug des Geschäftskontos.",
+        "extracted": {
+            "vendor": "Musterbank Nord",
+            "customer": "Nordlicht GmbH",
+            "date": "2024-03-31",
+            "amount": "",
+            "currency": "EUR",
+            "invoice_number": "",
+            "iban": "DE89370400440532013000",
+        },
+        "text": "Kontoauszug 3/2024\nMusterbank Nord\nIBAN DE89 3704 0044 0532 0130 00\n",
+    },
+    {
+        "path": "Steuer/Finanzamt/2024-04-02 Einkommensteuerbescheid 2023.pdf",
+        "type": "tax",
+        "title": "Einkommensteuerbescheid 2023",
+        "tags": ["steuer", "bescheid"],
+        "summary": "Bescheid über Einkommensteuer für das Jahr 2023.",
+        "extracted": {
+            "vendor": "Finanzamt Beispielstadt",
+            "customer": "Nordlicht GmbH",
+            "date": "2024-04-02",
+            "amount": "0.00",
+            "currency": "EUR",
+            "invoice_number": "",
+            "iban": "",
+        },
+        "text": "Finanzamt Beispielstadt\nEinkommensteuerbescheid 2023\n",
+    },
+    {
+        "path": "Steuer/Finanzamt/2024-01-15 Umsatzsteuer-Voranmeldung Q4.pdf",
+        "type": "tax",
+        "title": "Umsatzsteuer-Voranmeldung Q4 2023",
+        "tags": ["steuer", "umsatzsteuer"],
+        "summary": "Voranmeldung Umsatzsteuer viertes Quartal 2023.",
+        "extracted": {
+            "vendor": "Finanzamt Beispielstadt",
+            "customer": "Nordlicht GmbH",
+            "date": "2024-01-15",
+            "amount": "",
+            "currency": "EUR",
+            "invoice_number": "",
+            "iban": "",
+        },
+        "text": "Umsatzsteuer-Voranmeldung Q4 2023\n",
+    },
+    {
+        "path": "Vertraege/2023-11-01 Rahmenvertrag Fabrikam.pdf",
+        "type": "contract",
+        "title": "Vertrag – Fabrikam / Nordlicht GmbH",
+        "tags": ["vertrag", "rahmen"],
+        "summary": "Rahmenvertrag über Beratungsleistungen.",
+        "extracted": {
+            "vendor": "Fabrikam Consulting",
+            "customer": "Nordlicht GmbH",
+            "date": "2023-11-01",
+            "amount": "",
+            "currency": "",
+            "invoice_number": "",
+            "iban": "",
+        },
+        "text": "Rahmenvertrag zwischen Fabrikam Consulting und Nordlicht GmbH\n",
+    },
+    {
+        "path": "Post/2024-03-20 Anschreiben Musterversicherung.pdf",
+        "type": "letter",
+        "title": "Anpassung Ihrer Police – Sehr geehrte Damen und Herren",
+        "tags": ["brief", "versicherung"],
+        "summary": "Informationsschreiben zur Anpassung einer bestehenden Police.",
+        "extracted": {
+            "vendor": "Musterversicherung AG",
+            "customer": "Nordlicht GmbH",
+            "date": "2024-03-20",
+            "amount": "",
+            "currency": "",
+            "invoice_number": "",
+            "iban": "",
+        },
+        "text": "Thema: Anpassung Ihrer Police\nSehr geehrte Damen und Herren,\nwir informieren Sie über eine Anpassung.\n",
+    },
+    {
+        "path": "HR/CV/Demo_Kandidatendeckblatt.docx",
+        "type": "recruiting",
+        "title": "Kandidatendeckblatt – Alex Beispiel",
+        "tags": ["recruiting", "bewerbung", "cv"],
+        "summary": "Deckblatt mit Kontaktdaten und Profil für Freelancer-Einsatz.",
+        "extracted": {
+            "vendor": "TalentPool Demo",
+            "customer": "Alex Beispiel",
+            "date": "2024-02-10",
+            "amount": "",
+            "currency": "",
+            "invoice_number": "",
+            "iban": "",
+        },
+        "text": "Kandidatendeckblatt\nName: Alex Beispiel\nRolle: Fullstack Developer\n",
+    },
+    {
+        "path": "Belege/2024-03-05 Quittung Parkhaus.pdf",
+        "type": "receipt",
+        "title": "Quittung – City Parkhaus (12.50 EUR)",
+        "tags": ["quittung", "reise"],
+        "summary": "Parkbeleg für Kundentermin.",
+        "extracted": {
+            "vendor": "City Parkhaus GmbH",
+            "customer": "",
+            "date": "2024-03-05",
+            "amount": "12.50",
+            "currency": "EUR",
+            "invoice_number": "Q-55201",
+            "iban": "",
+        },
+        "text": "QUITTUNG Nr. Q-55201\nCity Parkhaus GmbH\n12,50 EUR\n",
+    },
+    {
+        "path": "Angebote/2024-02-18 Angebot Workstation.pdf",
+        "type": "other",
+        "title": "Angebot Workstation – ByteWerk",
+        "tags": ["angebot"],
+        "summary": "Kostenvoranschlag für eine Entwickler-Workstation.",
+        "extracted": {
+            "vendor": "ByteWerk GmbH",
+            "customer": "Nordlicht GmbH",
+            "date": "2024-02-18",
+            "amount": "2499.00",
+            "currency": "EUR",
+            "invoice_number": "",
+            "iban": "",
+        },
+        "text": "Typ: angebot\nAngebot Workstation 2.499,00 EUR\nByteWerk GmbH an Nordlicht GmbH\n",
+    },
+]
+
+
+def main() -> None:
+    if ROOT.exists():
+        shutil.rmtree(ROOT)
+    DOCS.mkdir(parents=True)
+    VERS.mkdir(parents=True)
+
+    now = datetime.now(timezone.utc)
+    for i, sample in enumerate(SAMPLES):
+        rel = sample["path"]
+        abs_path = ROOT / rel
+        abs_path.parent.mkdir(parents=True, exist_ok=True)
+        body = sample["text"].encode("utf-8")
+        # Store as .txt content but keep display name from path for UI realism.
+        # Use the extension from path; write UTF-8 bytes (UI only needs metadata + name).
+        abs_path.write_bytes(body if abs_path.suffix.lower() in {".txt", ".md"} else body)
+        digest = hashlib.sha256(body).hexdigest()
+        doc_id = str(uuid.uuid4())
+        created = now - timedelta(days=len(SAMPLES) - i)
+        updated = created + timedelta(hours=2)
+        analysis = {
+            "provider": "demo",
+            "model": "demo",
+            "analyzed_at": updated.isoformat().replace("+00:00", "Z"),
+            "doc_type": sample["type"],
+            "title": sample["title"],
+            "summary": sample["summary"],
+            "full_text": sample["text"],
+            "tags": sample["tags"],
+            "extracted": sample["extracted"],
+            "language": "de",
+            "confidence": 0.92,
+        }
+        doc = {
+            "id": doc_id,
+            "relative_path": rel,
+            "file_name": Path(rel).name,
+            "content_type": "application/pdf" if rel.lower().endswith(".pdf") else "application/octet-stream",
+            "current_hash": digest,
+            "version_count": 1,
+            "size_bytes": len(body),
+            "created_at": created.isoformat().replace("+00:00", "Z"),
+            "updated_at": updated.isoformat().replace("+00:00", "Z"),
+            "tags": sample["tags"],
+            "doc_type": sample["type"],
+            "title": sample["title"],
+            "summary": sample["summary"],
+            "extracted": sample["extracted"],
+            "plain_text": sample["text"],
+            "plain_text_source": "demo",
+            "analysis": analysis,
+            "needs_analyze": False,
+        }
+        (DOCS / f"{doc_id}.json").write_text(json.dumps(doc, ensure_ascii=False, indent=2), encoding="utf-8")
+        # minimal version snapshot copy
+        vdir = VERS / doc_id
+        vdir.mkdir(parents=True, exist_ok=True)
+        stamp = updated.strftime("%Y%m%dT%H%M%SZ")
+        (vdir / f"{stamp}-{digest[:12]}{abs_path.suffix}").write_bytes(body)
+
+    cfg = Path("/tmp/heimdall-demo-config.yaml")
+    cfg.write_text(
+        f"""data_dir: {ROOT}
+
+http:
+  addr: "127.0.0.1:8788"
+
+watch:
+  paths: []
+  poll_interval: 30s
+  debounce: 1500ms
+  use_fsnotify: false
+  ignore_patterns:
+    - ".heimdall"
+    - ".DS_Store"
+
+huginn:
+  enabled: false
+  provider: ollama
+  ollama_url: "http://127.0.0.1:11434"
+  vision_model: llama3.2-vision:11b
+  text_model: llama3.2:3b
+  timeout: 60s
+  max_pages: 2
+  workers: 1
+  correct_ocr: false
+
+log:
+  level: warn
+""",
+        encoding="utf-8",
+    )
+    print("demo root", ROOT)
+    print("docs", len(list(DOCS.glob("*.json"))))
+    print("config", cfg)
+
+
+if __name__ == "__main__":
+    main()

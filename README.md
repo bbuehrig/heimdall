@@ -10,6 +10,19 @@ Heimdall is a local-first document intelligence system. Documents stay on the fi
 
 Brand assets (core + modules): [`brand/`](./brand/).
 
+## Documentation
+
+| Language | Guide |
+|----------|--------|
+| English | [`docs/en/USER_GUIDE.md`](./docs/en/USER_GUIDE.md) — usage handbook |
+| Deutsch | [`docs/de/BENUTZERHANDBUCH.md`](./docs/de/BENUTZERHANDBUCH.md) — Benutzerhandbuch |
+| Screenshots | [`docs/images/`](./docs/images/) |
+| In the app | **Help** / **Hilfe** in the header (embedded DE/EN guides + screenshots) |
+
+Index: [`docs/README.md`](./docs/README.md). Changelog: [`CHANGELOG.md`](./CHANGELOG.md).  
+Guides focus on **using** the UI; this README covers install, API, and operations.  
+Keep CHANGELOG, README, and both guides updated together when behaviour changes.
+
 ## Modules
 
 | Module | Role |
@@ -62,9 +75,9 @@ to the browser locale (`fr-BE`/`nl-BE` → French/Dutch).
 
 | View / action | Behavior |
 |---------------|----------|
-| **Aktivität** | Chronological document stream (newest first) |
-| **Ordner → Inhalt** | Browse one folder at a time; breadcrumbs + `..` match on-disk paths |
+| **Ordner → Inhalt** (default) | Browse one folder at a time; breadcrumbs + `..` match on-disk paths; last folder/view restored after reload |
 | **Ordner → Spalten** | Miller columns along the path (context without a full tree) |
+| **Aktivität** | Chronological document stream (newest first) |
 | **Suche** | Always-visible header search (MUNINN FTS5); optional folder scope from Ordner view |
 | Search loading | Spinner + status text while the query is in flight |
 | Row click / Mit App öffnen | In-place editor (`POST …/launch`: macOS Word/Excel/LibreOffice, else Finder; Linux LibreOffice/xdg-open; Windows start). Office→Pages/Numbers alone is refused with a warning |
@@ -74,7 +87,7 @@ to the browser locale (`fr-BE`/`nl-BE` → French/Dutch).
 | Delete | Confirmed `DELETE` removes working copy, sidecar, and versions |
 | Polling | Every ~8s; the list re-renders only when document content actually changed |
 
-Search tokens are AND-combined. Wildcards: `Mega*` (prefix, FTS), `*suche` / `a?cme` (glob via LIKE). Optional filters: `type:invoice`, `tag:steuer`, `path:rechnungen`. Umlauts are folded (`ä`↔`ae`). The claim in the product UI is **DOCUMENT INTELLIGENCE**.
+Search tokens are AND-combined. Wildcards: `Mega*` (prefix, FTS), `*suche` / `a?cme` (glob via LIKE). Optional filters: `type:tax` / `type:invoice` (English type keys), `tag:steuer`, `path:rechnungen`. Umlauts are folded (`ä`↔`ae`). The claim in the product UI is **DOCUMENT INTELLIGENCE**.
 
 ## Requirements
 
@@ -281,7 +294,9 @@ Analysis / search text today:
 
 ## API
 
-- `GET /api/health`
+- `GET /api/health` — includes `huginn.active`, `pending`, `done`, `total` for the analysis progress bar
+- `GET /api/docs` — list embedded user guides
+- `GET /api/docs/{lang}` — guide markdown (`en` / `de`)
 - `GET /api/documents`
 - `GET /api/search?q=…&path_prefix=…` — MUNINN FTS5 search (AND tokens; wildcards; `type:` / `tag:` / `path:` filters; optional folder scope)
 - `GET /api/search/stream?q=…&path_prefix=…` — NDJSON stream of the same search (partial chunks, then `phase=done`)
@@ -293,8 +308,11 @@ Analysis / search text today:
 - `GET /api/documents/{id}/file`
 - `POST /api/documents/{id}/launch` — open working file with host default app (Word, Preview, Excel, …)
 - `POST /api/documents/{id}/reveal` — select working file in Finder / Explorer / file manager (host desktop)
-- `POST /api/documents/{id}/analyze`
+- `POST /api/documents/{id}/analyze` — optional `?enrich=1` for heuristics only
+- `POST /api/huginn/reenrich` — re-apply enrich rules to all documents (no LLM)
 - `DELETE /api/documents/{id}`
+
+Document types (`doc_type`): `invoice`, `receipt`, `contract`, `letter`, `email`, `id`, `bank`, `recruiting`, `tax`, `other`. Details: [user guide](./docs/en/USER_GUIDE.md#5-document-types-doc_type).
 
 ## Layout on disk
 

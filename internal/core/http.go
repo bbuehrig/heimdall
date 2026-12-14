@@ -14,6 +14,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
+	"heimdall/internal/docsapi"
 	"heimdall/internal/version"
 )
 
@@ -45,6 +46,8 @@ type APIDeps struct {
 	DeleteDocument func(id string) error
 	HealthExtra    func() map[string]any
 	Static         fs.FS
+	// Docs is the embedded user-guide filesystem (English + German markdown).
+	Docs fs.FS
 }
 
 func NewRouter(log *slog.Logger, deps APIDeps) http.Handler {
@@ -237,6 +240,27 @@ func NewRouter(log *slog.Logger, deps APIDeps) http.Handler {
 		writeJSON(w, http.StatusOK, res)
 	})
 
+	r.Get("/api/docs", func(w http.ResponseWriter, req *http.Request) {
+		if deps.Docs == nil {
+			http.Error(w, "docs not available", http.StatusNotFound)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"guides": docsapi.List()})
+	})
+
+	r.Get("/api/docs/{lang}", func(w http.ResponseWriter, req *http.Request) {
+		if deps.Docs == nil {
+			http.Error(w, "docs not available", http.StatusNotFound)
+			return
+		}
+		guide, err := docsapi.Load(deps.Docs, chi.URLParam(req, "lang"))
+		if err != nil {
+			http.Error(w, "guide not found", http.StatusNotFound)
+			return
+		}
+		writeJSON(w, http.StatusOK, guide)
+	})
+
 	r.Post("/api/huginn/reenrich", func(w http.ResponseWriter, req *http.Request) {
 		if deps.EnrichAllDocuments == nil {
 			http.Error(w, "enrich not configured", http.StatusNotImplemented)
@@ -308,6 +332,11 @@ func NewRouter(log *slog.Logger, deps APIDeps) http.Handler {
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"deleted": true, "id": id})
 	})
+
+	if deps.Docs != nil {
+		// Serve handbook screenshots and markdown trees at /docs/...
+		r.Handle("/docs/*", http.StripPrefix("/docs/", http.FileServer(http.FS(deps.Docs))))
+	}
 
 	if deps.Static != nil {
 		fileServer := http.FileServer(http.FS(deps.Static))

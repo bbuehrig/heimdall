@@ -31,9 +31,10 @@ type App struct {
 	muninn   *muninn.Service
 	server   *http.Server
 	staticFS fs.FS
+	docsFS   fs.FS
 }
 
-func New(cfg core.Config, log *slog.Logger, staticFS fs.FS) (*App, error) {
+func New(cfg core.Config, log *slog.Logger, staticFS, docsFS fs.FS) (*App, error) {
 	if err := os.MkdirAll(cfg.DataDir, 0o755); err != nil {
 		return nil, fmt.Errorf("data dir: %w", err)
 	}
@@ -93,6 +94,7 @@ func New(cfg core.Config, log *slog.Logger, staticFS fs.FS) (*App, error) {
 		huginn:   analyzer,
 		muninn:   search,
 		staticFS: staticFS,
+		docsFS:   docsFS,
 	}
 	analyzer.OnDocumentSaved = search.OnDocumentUpdated
 	return a, nil
@@ -287,6 +289,7 @@ func (a *App) Run(ctx context.Context) error {
 			}
 		},
 		Static: a.staticFS,
+		Docs:   a.docsFS,
 	})
 
 	a.server = &http.Server{

@@ -784,6 +784,123 @@ button:active {
   transform: translateX(0);
 }
 
+.drawer-root.is-help {
+  --drawer-width: min(720px, 100vw);
+}
+
+.drawer-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.help-lang {
+  display: inline-flex;
+  gap: 0.25rem;
+}
+
+.help-lang .nav-btn {
+  padding: 0.25rem 0.55rem;
+  font-size: 0.75rem;
+}
+
+.help-doc {
+  line-height: 1.55;
+  font-size: 0.95rem;
+}
+
+.help-doc h1,
+.help-doc h2,
+.help-doc h3 {
+  font-family: var(--font-display);
+  line-height: 1.25;
+  margin: 1.25rem 0 0.5rem;
+}
+
+.help-doc h1 { font-size: 1.45rem; }
+.help-doc h2 { font-size: 1.2rem; }
+.help-doc h3 { font-size: 1.05rem; }
+
+.help-doc p,
+.help-doc li {
+  color: var(--ink);
+}
+
+.help-doc ul,
+.help-doc ol {
+  padding-left: 1.25rem;
+  margin: 0.4rem 0 0.8rem;
+}
+
+.help-doc table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.6rem 0 1rem;
+  font-size: 0.88rem;
+}
+
+.help-doc th,
+.help-doc td {
+  border: 1px solid var(--line);
+  padding: 0.35rem 0.5rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+.help-doc th {
+  background: rgba(31, 111, 91, 0.08);
+}
+
+.help-doc pre.md-code,
+.help-doc code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.82rem;
+}
+
+.help-doc pre.md-code {
+  overflow: auto;
+  padding: 0.75rem 0.9rem;
+  border-radius: 8px;
+  background: rgba(21, 32, 24, 0.06);
+  border: 1px solid var(--line);
+}
+
+.help-doc :not(pre) > code {
+  padding: 0.1rem 0.3rem;
+  border-radius: 4px;
+  background: rgba(21, 32, 24, 0.06);
+}
+
+.help-doc a {
+  color: var(--accent);
+}
+
+.help-doc .help-figure {
+  margin: 0.85rem 0 1.15rem;
+}
+
+.help-doc img.help-shot {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  box-shadow: 0 8px 24px rgba(21, 32, 24, 0.08);
+  background: #fff;
+}
+
+.help-doc .help-caption {
+  margin: 0.4rem 0 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.help-doc hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 1.25rem 0;
+}
+
 .drawer-head {
   display: flex;
   justify-content: space-between;

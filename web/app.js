@@ -123,16 +123,175 @@ const drawerRoot = document.getElementById("drawerRoot");
 const drawerBody = document.getElementById("drawerBody");
 const drawerTitle = document.getElementById("drawerTitle");
 
-function openDrawer() {
+function openDrawer({ help = false } = {}) {
+  drawerRoot.classList.toggle("is-help", !!help);
+  const langSwitch = document.getElementById("helpLangSwitch");
+  if (langSwitch) langSwitch.hidden = !help;
   drawerRoot.classList.add("is-open");
   drawerRoot.setAttribute("aria-hidden", "false");
   document.body.style.overflow = "hidden";
 }
 
 function closeDrawer() {
-  drawerRoot.classList.remove("is-open");
+  drawerRoot.classList.remove("is-open", "is-help");
+  const langSwitch = document.getElementById("helpLangSwitch");
+  if (langSwitch) langSwitch.hidden = true;
   drawerRoot.setAttribute("aria-hidden", "true");
   document.body.style.overflow = "";
+}
+
+function docsLangFromUI() {
+  const loc = (window.HeimdallI18n && HeimdallI18n.locale) || document.documentElement.lang || "en";
+  const base = String(loc).toLowerCase().split(/[-_]/)[0];
+  return base === "de" ? "de" : "en";
+}
+
+function docsAssetUrl(src) {
+  const s = String(src || "").trim();
+  if (!s) return s;
+  if (/^(https?:|data:|\/)/i.test(s)) return s;
+  // Handbook markdown lives under docs/{en,de}/ and references ../images/...
+  return "/docs/" + s.replace(/^\.\.\//, "").replace(/^\.\//, "");
+}
+
+function inlineMarkdown(text) {
+  let s = escapeHtml(text);
+  s = s.replace(/`([^`]+)`/g, "<code>$1</code>");
+  s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  s = s.replace(
+    /!\[([^\]]*)\]\(([^)]+)\)/g,
+    (_, alt, src) =>
+      `<img class="help-shot" src="${escapeHtml(docsAssetUrl(src))}" alt="${escapeHtml(alt)}" loading="lazy" />`
+  );
+  s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, label, href) => {
+    const url = docsAssetUrl(href);
+    const external = /^(https?:)/i.test(url);
+    return `<a href="${escapeHtml(url)}"${external ? ' target="_blank" rel="noopener noreferrer"' : ""}>${label}</a>`;
+  });
+  return s;
+}
+
+function renderMarkdown(src) {
+  const lines = String(src || "").replace(/\r\n/g, "\n").split("\n");
+  const html = [];
+  let i = 0;
+  let inCode = false;
+  let codeLang = "";
+  let code = [];
+  let table = null;
+
+  const flushTable = () => {
+    if (!table) return;
+    html.push("<table>");
+    table.forEach((row, idx) => {
+      const tag = idx === 0 ? "th" : "td";
+      if (idx === 1 && row.every((c) => /^:?-+:?$/.test(c.trim()))) return;
+      html.push("<tr>");
+      row.forEach((cell) => html.push(`<${tag}>${inlineMarkdown(cell.trim())}</${tag}>`));
+      html.push("</tr>");
+    });
+    html.push("</table>");
+    table = null;
+  };
+
+  while (i < lines.length) {
+    const line = lines[i];
+    if (line.startsWith("```")) {
+      flushTable();
+      if (!inCode) {
+        inCode = true;
+        codeLang = line.slice(3).trim();
+        code = [];
+      } else {
+        html.push(`<pre class="md-code"${codeLang ? ` data-lang="${escapeHtml(codeLang)}"` : ""}><code>${escapeHtml(code.join("\n"))}</code></pre>`);
+        inCode = false;
+        codeLang = "";
+      }
+      i += 1;
+      continue;
+    }
+    if (inCode) {
+      code.push(line);
+      i += 1;
+      continue;
+    }
+    if (/^\|/.test(line.trim())) {
+      const cells = line.replace(/^\|/, "").replace(/\|$/, "").split("|");
+      if (!table) table = [];
+      table.push(cells);
+      i += 1;
+      continue;
+    }
+    flushTable();
+    if (!line.trim()) {
+      i += 1;
+      continue;
+    }
+    const onlyImg = line.trim().match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
+    if (onlyImg) {
+      const alt = onlyImg[1];
+      const src = docsAssetUrl(onlyImg[2]);
+      html.push(
+        `<figure class="help-figure"><img class="help-shot" src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" loading="lazy" />` +
+          (alt ? `<figcaption class="help-caption">${escapeHtml(alt)}</figcaption>` : "") +
+          `</figure>`
+      );
+      i += 1;
+      continue;
+    }
+    if (line.startsWith("### ")) {
+      html.push(`<h3>${inlineMarkdown(line.slice(4))}</h3>`);
+    } else if (line.startsWith("## ")) {
+      html.push(`<h2>${inlineMarkdown(line.slice(3))}</h2>`);
+    } else if (line.startsWith("# ")) {
+      html.push(`<h1>${inlineMarkdown(line.slice(2))}</h1>`);
+    } else if (/^---+$/.test(line.trim())) {
+      html.push("<hr />");
+    } else if (/^[-*] /.test(line)) {
+      html.push("<ul>");
+      while (i < lines.length && /^[-*] /.test(lines[i])) {
+        html.push(`<li>${inlineMarkdown(lines[i].replace(/^[-*] /, ""))}</li>`);
+        i += 1;
+      }
+      html.push("</ul>");
+      continue;
+    } else if (/^\d+\. /.test(line)) {
+      html.push("<ol>");
+      while (i < lines.length && /^\d+\. /.test(lines[i])) {
+        html.push(`<li>${inlineMarkdown(lines[i].replace(/^\d+\. /, ""))}</li>`);
+        i += 1;
+      }
+      html.push("</ol>");
+      continue;
+    } else {
+      html.push(`<p>${inlineMarkdown(line)}</p>`);
+    }
+    i += 1;
+  }
+  flushTable();
+  if (inCode) {
+    html.push(`<pre class="md-code"><code>${escapeHtml(code.join("\n"))}</code></pre>`);
+  }
+  return html.join("\n");
+}
+
+async function openHelp(lang) {
+  const chosen = lang || docsLangFromUI();
+  drawerTitle.textContent = t("helpTitle");
+  drawerBody.innerHTML = `<p class="empty">${escapeHtml(t("loading"))}</p>`;
+  openDrawer({ help: true });
+  document.querySelectorAll("[data-help-lang]").forEach((btn) => {
+    const on = btn.dataset.helpLang === chosen;
+    btn.classList.toggle("is-active", on);
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+  try {
+    const guide = await fetchJSON(`/api/docs/${encodeURIComponent(chosen)}`);
+    drawerTitle.textContent = guide.title || t("helpTitle");
+    drawerBody.innerHTML = `<article class="help-doc">${renderMarkdown(guide.markdown || "")}</article>`;
+  } catch (err) {
+    drawerBody.innerHTML = `<p class="empty">${escapeHtml(err.message || t("emptyError", { msg: "docs" }))}</p>`;
+  }
 }
 
 function openDocumentFile(id) {
@@ -183,8 +342,9 @@ let lastHealthText = "";
 let hostOS = "";
 let lastDocsSignature = "";
 let cachedDocs = [];
-let currentView = "stream";
-let previousView = "stream";
+const UI_STATE_KEY = "heimdall_ui_state";
+let currentView = "folders";
+let previousView = "folders";
 let folderMode = "browse"; // browse = one folder; columns = Miller columns
 let currentFolderPath = "";
 let searchQuery = "";
@@ -194,6 +354,55 @@ let lastSearchKey = "";
 let searchSeq = 0;
 let searchLoading = false;
 let searchScopeMode = "auto"; // auto | all | folder
+
+function saveUIState() {
+  try {
+    const payload = {
+      view: currentView === "search" ? previousView || "folders" : currentView,
+      previousView: previousView === "search" ? "folders" : previousView || "folders",
+      folderMode,
+      folderPath: currentFolderPath || "",
+      searchQuery: searchQuery || "",
+      searchScopeMode: searchScopeMode || "auto",
+      // Keep the live search surface if the user left mid-query.
+      resumeSearch: currentView === "search" && !!(searchQuery || "").trim(),
+    };
+    localStorage.setItem(UI_STATE_KEY, JSON.stringify(payload));
+  } catch (_) {
+    /* ignore quota / private mode */
+  }
+}
+
+function loadUIState() {
+  try {
+    const raw = localStorage.getItem(UI_STATE_KEY);
+    if (!raw) return;
+    const s = JSON.parse(raw);
+    if (!s || typeof s !== "object") return;
+    if (s.folderMode === "browse" || s.folderMode === "columns") {
+      folderMode = s.folderMode;
+    }
+    if (typeof s.folderPath === "string") {
+      currentFolderPath = s.folderPath;
+    }
+    if (s.searchScopeMode === "auto" || s.searchScopeMode === "all" || s.searchScopeMode === "folder") {
+      searchScopeMode = s.searchScopeMode;
+    }
+    if (typeof s.searchQuery === "string") {
+      searchQuery = s.searchQuery;
+    }
+    const baseView = s.view === "stream" || s.view === "folders" ? s.view : "folders";
+    previousView =
+      s.previousView === "stream" || s.previousView === "folders" ? s.previousView : baseView;
+    if (s.resumeSearch && searchQuery.trim()) {
+      currentView = "search";
+    } else {
+      currentView = baseView;
+    }
+  } catch (_) {
+    /* keep defaults */
+  }
+}
 
 function viewCopyFor(view) {
   switch (view) {
@@ -485,6 +694,7 @@ function sortedFiles(node) {
 
 function navigateToFolder(path) {
   currentFolderPath = path || "";
+  saveUIState();
   syncSearchScopeBtn();
   if (searchQuery.trim() && currentView === "search") {
     runSearch(searchQuery, { force: true });
@@ -538,6 +748,7 @@ function toggleSearchScope() {
   } else {
     searchScopeMode = "all";
   }
+  saveUIState();
   syncSearchScopeBtn();
   if (searchQuery.trim()) runSearch(searchQuery, { force: true });
 }
@@ -610,8 +821,9 @@ function setView(view) {
     btn.setAttribute("aria-pressed", active ? "true" : "false");
   });
   const titles = { stream: t("viewActivity"), folders: t("viewFolders"), search: t("viewSearch") };
-  document.getElementById("viewTitle").textContent = titles[view] || t("viewActivity");
+  document.getElementById("viewTitle").textContent = titles[view] || t("viewFolders");
   document.getElementById("viewCopy").textContent = viewCopyFor(view);
+  saveUIState();
   syncSearchScopeBtn();
   if (view === "search") {
     runSearch(searchQuery, { force: true });
@@ -633,12 +845,13 @@ function enterSearchView() {
     document.getElementById("viewTitle").textContent = t("viewSearch");
     document.getElementById("viewCopy").textContent = viewCopyFor("search");
     document.getElementById("folderChrome").hidden = true;
+    saveUIState();
   }
   syncSearchScopeBtn();
 }
 
 function leaveSearchView() {
-  const back = previousView === "folders" ? "folders" : "stream";
+  const back = previousView === "stream" ? "stream" : "folders";
   setView(back);
 }
 
@@ -785,6 +998,7 @@ function renderSearch(list, hits, { scanning = false, append = false } = {}) {
 
 async function runSearch(q, { force = false } = {}) {
   searchQuery = q;
+  saveUIState();
   const list = document.getElementById("list");
   const key = q.trim();
   const prefix = effectiveSearchPrefix();
@@ -904,6 +1118,7 @@ function scheduleSearch(q) {
 function setFolderMode(mode) {
   if (mode !== "browse" && mode !== "columns") return;
   folderMode = mode;
+  saveUIState();
   renderActiveView({ force: true });
 }
 
@@ -915,7 +1130,10 @@ function renderStream(list, docs) {
 
 function ensureCurrentFolder(tree) {
   if (!getNodeAtPath(tree, currentFolderPath)) {
-    currentFolderPath = "";
+    if (currentFolderPath) {
+      currentFolderPath = "";
+      saveUIState();
+    }
   }
 }
 
@@ -1296,6 +1514,10 @@ document.getElementById("searchInput").addEventListener("keydown", (ev) => {
 document.getElementById("searchScopeBtn").addEventListener("click", toggleSearchScope);
 document.getElementById("closeDrawer").addEventListener("click", closeDrawer);
 document.getElementById("drawerBackdrop").addEventListener("click", closeDrawer);
+document.getElementById("helpBtn")?.addEventListener("click", () => openHelp());
+document.querySelectorAll("[data-help-lang]").forEach((btn) => {
+  btn.addEventListener("click", () => openHelp(btn.dataset.helpLang));
+});
 document.addEventListener("keydown", (ev) => {
   if (ev.key === "Escape" && drawerRoot.classList.contains("is-open")) {
     closeDrawer();
@@ -1313,9 +1535,36 @@ window.onHeimdallLocaleChange = function () {
   }
 };
 
+loadUIState();
+
 if (window.HeimdallI18n) {
   HeimdallI18n.init();
 }
+
+const searchInput = document.getElementById("searchInput");
+if (searchInput && searchQuery) {
+  searchInput.value = searchQuery;
+}
+
+// Apply restored view chrome before the first document paint.
+document.querySelectorAll(".view-nav .nav-btn").forEach((btn) => {
+  const active = currentView !== "search" && btn.dataset.view === currentView;
+  btn.classList.toggle("is-active", active);
+  btn.setAttribute("aria-pressed", active ? "true" : "false");
+});
+document.querySelectorAll("[data-folder-mode]").forEach((btn) => {
+  const active = btn.dataset.folderMode === folderMode;
+  btn.classList.toggle("is-active", active);
+  btn.setAttribute("aria-pressed", active ? "true" : "false");
+});
+{
+  const titles = { stream: t("viewActivity"), folders: t("viewFolders"), search: t("viewSearch") };
+  const titleView = currentView === "search" ? "search" : currentView;
+  document.getElementById("viewTitle").textContent = titles[titleView] || t("viewFolders");
+  document.getElementById("viewCopy").textContent = viewCopyFor(titleView);
+}
+syncSearchScopeBtn();
+saveUIState();
 
 loadHealth();
 loadDocuments();

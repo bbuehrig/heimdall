@@ -8,6 +8,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"heimdall/docs"
 	"heimdall/internal/app"
 	"heimdall/internal/core"
 	"heimdall/internal/version"
@@ -33,7 +34,7 @@ func main() {
 	log := core.NewLogger(cfg.Log.Level)
 	log.Info("starting", "version", version.Version, "claim", "DOCUMENT INTELLIGENCE")
 
-	application, err := app.New(cfg, log, web.Dist)
+	application, err := app.New(cfg, log, web.Dist, docs.FS)
 	if err != nil {
 		log.Error("bootstrap failed", "err", err)
 		os.Exit(1)
