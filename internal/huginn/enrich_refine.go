@@ -29,6 +29,12 @@ func refinePresentation(res *storage.AnalysisResult, text, path string) {
 	kind := documentKindFromPath(lowPath, base)
 
 	switch kind {
+	case "newsletter":
+		res.DocType = "other"
+		if t := titleFromFilename(path); t != "" {
+			res.Title = t
+		}
+		res.Tags = mergeTags(dropTags(res.Tags, "tax", "steuer", "finanzamt", "invoice", "rechnung"), "rundschreiben", "tipps")
 	case "kontoauszug":
 		scrubInvoiceLikeFields(res)
 		res.DocType = "bank"
@@ -57,7 +63,8 @@ func refinePresentation(res *storage.AnalysisResult, text, path string) {
 	}
 
 	// Tax letters / Finanzamt: prefer Thema/Betreff; promote to tax unless already invoice/receipt.
-	if res.DocType == "letter" || res.DocType == "tax" || kind == "letter_tax" || kind == "tax" {
+	// Never promote newsletters / tip sheets just because the letterhead mentions Steuer.
+	if kind != "newsletter" && (res.DocType == "letter" || res.DocType == "tax" || kind == "letter_tax" || kind == "tax") {
 		if (kind == "letter_tax" || kind == "tax") &&
 			res.DocType != "invoice" && res.DocType != "receipt" {
 			res.DocType = "tax"
@@ -65,6 +72,29 @@ func refinePresentation(res *storage.AnalysisResult, text, path string) {
 		}
 		if subj := letterSubject(text); subj != "" && (res.DocType == "tax" || res.DocType == "letter") {
 			res.Title = cleanTitle(subj)
+		}
+	}
+
+	// Drop stale bank titles/tags when the type was demoted away from bank.
+	if res.DocType != "bank" {
+		if looksLikeBankTitle(res.Title) {
+			if t := titleFromFilename(path); t != "" {
+				res.Title = t
+			}
+		}
+		res.Tags = dropTags(res.Tags, "bank", "kontoauszug")
+	}
+
+	// Drop stale invoice / tax-notice titles when the type no longer matches.
+	if res.DocType != "invoice" && res.DocType != "receipt" && looksLikeInvoiceTitle(res.Title) {
+		if t := titleFromFilename(path); t != "" {
+			res.Title = t
+		}
+		res.Tags = dropTags(res.Tags, "invoice", "rechnung")
+	}
+	if res.DocType != "tax" && looksLikeTaxNoticeTitle(res.Title) {
+		if t := titleFromFilename(path); t != "" {
+			res.Title = t
 		}
 	}
 
@@ -78,14 +108,39 @@ func refinePresentation(res *storage.AnalysisResult, text, path string) {
 	}
 }
 
+func looksLikeBankTitle(title string) bool {
+	t := strings.ToLower(strings.TrimSpace(title))
+	return strings.HasPrefix(t, "kontoauszug") || strings.HasPrefix(t, "bank statement") ||
+		strings.HasPrefix(t, "saldenmitteilung")
+}
+
+func looksLikeInvoiceTitle(title string) bool {
+	t := strings.ToLower(strings.TrimSpace(title))
+	return strings.HasPrefix(t, "rechnung") || strings.HasPrefix(t, "invoice") ||
+		strings.HasPrefix(t, "faktura")
+}
+
+func looksLikeTaxNoticeTitle(title string) bool {
+	t := strings.ToLower(strings.TrimSpace(title))
+	return strings.Contains(t, "einkommensteuerbescheid") || strings.Contains(t, "steuerbescheid") ||
+		strings.Contains(t, "gewerbesteuerbescheid") || strings.Contains(t, "umsatzsteuerbescheid")
+}
+
 func documentKindFromPath(lowPath, base string) string {
 	switch {
+	case strings.Contains(lowPath, "/tipps/") || strings.Contains(base, "wissenswertes") ||
+		strings.Contains(base, "rundschreiben"):
+		return "newsletter"
 	case strings.Contains(lowPath, "kontoauszug") || strings.Contains(base, "auszug_"):
 		return "kontoauszug"
 	case strings.Contains(base, "kandidatendeckblatt") ||
 		(strings.Contains(base, "deckblatt") && strings.Contains(lowPath, "/cv/")):
 		return "kandidatendeckblatt"
-	case strings.Contains(base, "axtera") || strings.Contains(lowPath, "recruit"):
+	// Match recruiting folders / AXTERA packs — not the substring "recruit" alone
+	// (avoids false hits); require path segment or clear CV markers.
+	case strings.Contains(base, "axtera") || strings.Contains(lowPath, "/recruit") ||
+		strings.Contains(lowPath, "/cv/") || strings.Contains(base, "lebenslauf") ||
+		strings.Contains(base, "bewerbung"):
 		return "recruiting"
 	case strings.Contains(base, "quittung") && strings.Contains(base, "gewerbe"):
 		return "quittung_gewerbe"

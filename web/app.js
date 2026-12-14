@@ -26,6 +26,64 @@ function escapeHtml(s) {
     .replaceAll('"', "&quot;");
 }
 
+/** Fixed English doc_type enum used in storage and `type:` search. */
+const DOC_TYPE_KEYS = [
+  "invoice",
+  "receipt",
+  "contract",
+  "letter",
+  "email",
+  "id",
+  "bank",
+  "recruiting",
+  "tax",
+  "other",
+];
+
+function formatDocType(type) {
+  const key = String(type || "").trim().toLowerCase();
+  if (!key) return t("unknown");
+  const i18nKey = `doc_type_${key}`;
+  const en = (window.HeimdallI18n && HeimdallI18n.locales && HeimdallI18n.locales.en) || {};
+  if (en[i18nKey]) return t(i18nKey);
+  return key;
+}
+
+function activeTypeFilter(query = searchQuery) {
+  const m = String(query || "").match(/(?:^|\s)type:([^\s]+)/i);
+  return m ? m[1].toLowerCase() : "";
+}
+
+function toggleTypeFilter(typeKey) {
+  const input = document.getElementById("searchInput");
+  if (!input) return;
+  const token = `type:${typeKey}`;
+  let q = (input.value || "").trim();
+  const current = activeTypeFilter(q);
+  q = q.replace(/(^|\s)type:\S+/gi, " ").replace(/\s+/g, " ").trim();
+  if (current !== typeKey) {
+    q = q ? `${q} ${token}` : token;
+  }
+  input.value = q;
+  searchQuery = q;
+  saveUIState();
+  renderTypeFilters();
+  runSearch(q);
+}
+
+function renderTypeFilters() {
+  const el = document.getElementById("typeFilters");
+  if (!el) return;
+  el.setAttribute("aria-label", t("typeFilters"));
+  const active = activeTypeFilter();
+  el.innerHTML = DOC_TYPE_KEYS.map((key) => {
+    const label = formatDocType(key);
+    const token = `type:${key}`;
+    const pressed = active === key;
+    return `<button type="button" class="type-chip${pressed ? " is-active" : ""}" data-type="${escapeHtml(key)}" aria-pressed="${pressed ? "true" : "false"}" title="${escapeHtml(t("typeFilterTitle", { token }))}">${escapeHtml(label)}</button>`;
+  }).join("");
+}
+
 function fileExt(name) {
   const base = String(name || "").split(/[\\/]/).pop() || "";
   const i = base.lastIndexOf(".");
@@ -508,9 +566,10 @@ function createDocRow(doc, { index = 0, showPath = true, compact = false, matche
   const title = doc.title || doc.file_name;
   const ext = fileExt(doc.file_name || doc.relative_path);
   const kind = fileKind(ext);
+  const typeKey = String(doc.doc_type || "").trim().toLowerCase();
   const badge = doc.needs_analyze
     ? `<span class="badge pending">${escapeHtml(t("pending"))}</span>`
-    : `<span class="badge">${escapeHtml(doc.doc_type || t("unknown"))}</span>`;
+    : `<span class="badge" title="${escapeHtml(typeKey || "unknown")}">${escapeHtml(formatDocType(doc.doc_type))}</span>`;
   const matchBits = (matches || [])
     .map((m) => matchLabel(m))
     .filter(Boolean);
@@ -1399,7 +1458,7 @@ async function showDetail(id) {
     drawerTitle.textContent = doc.title || doc.file_name || t("document");
     drawerBody.innerHTML = `
       <p class="meta">${escapeHtml(doc.relative_path)}</p>
-      <p><strong>${escapeHtml(t("type"))}:</strong> ${escapeHtml(doc.doc_type || t("emDash"))}</p>
+      <p><strong>${escapeHtml(t("type"))}:</strong> ${escapeHtml(doc.doc_type ? formatDocType(doc.doc_type) : t("emDash"))}${doc.doc_type ? ` <span class="type-key">(${escapeHtml(String(doc.doc_type).toLowerCase())})</span>` : ""}</p>
       <p><strong>${escapeHtml(t("tags"))}:</strong> ${(doc.tags || []).map(escapeHtml).join(", ") || t("emDash")}</p>
       <p><strong>${escapeHtml(t("summary"))}:</strong> ${escapeHtml(doc.summary || analysis.summary || t("emDash"))}</p>
       <div class="drawer-actions">
@@ -1496,6 +1555,7 @@ document.querySelectorAll(".view-nav .nav-btn").forEach((btn) => {
     searchHits = [];
     lastSearchKey = "";
     searchScopeMode = "auto";
+    renderTypeFilters();
     setView(btn.dataset.view);
   });
 });
@@ -1504,12 +1564,19 @@ document.querySelectorAll("[data-folder-mode]").forEach((btn) => {
 });
 document.getElementById("searchInput").addEventListener("input", (ev) => {
   scheduleSearch(ev.target.value);
+  renderTypeFilters();
 });
 document.getElementById("searchInput").addEventListener("keydown", (ev) => {
   if (ev.key === "Escape") {
     ev.target.value = "";
     runSearch("", { force: true });
+    renderTypeFilters();
   }
+});
+document.getElementById("typeFilters")?.addEventListener("click", (ev) => {
+  const btn = ev.target.closest("[data-type]");
+  if (!btn) return;
+  toggleTypeFilter(btn.dataset.type);
 });
 document.getElementById("searchScopeBtn").addEventListener("click", toggleSearchScope);
 document.getElementById("closeDrawer").addEventListener("click", closeDrawer);
@@ -1526,6 +1593,7 @@ document.addEventListener("keydown", (ev) => {
 
 window.onHeimdallLocaleChange = function () {
   syncSearchScopeBtn();
+  renderTypeFilters();
   if (lastHuginnStats) updateAnalyzeProgress(lastHuginnStats);
   setView(currentView);
   if (currentView === "search") {
@@ -1564,6 +1632,7 @@ document.querySelectorAll("[data-folder-mode]").forEach((btn) => {
   document.getElementById("viewCopy").textContent = viewCopyFor(titleView);
 }
 syncSearchScopeBtn();
+renderTypeFilters();
 saveUIState();
 
 loadHealth();

@@ -78,8 +78,9 @@ to the browser locale (`fr-BE`/`nl-BE` → French/Dutch).
 | **Ordner → Inhalt** (default) | Browse one folder at a time; breadcrumbs + `..` match on-disk paths; last folder/view restored after reload |
 | **Ordner → Spalten** | Miller columns along the path (context without a full tree) |
 | **Aktivität** | Chronological document stream (newest first) |
-| **Suche** | Always-visible header search (MUNINN FTS5); optional folder scope from Ordner view |
+| **Suche** | Always-visible header search (MUNINN FTS5); optional folder scope from Ordner view; type chips toggle English `type:` filters |
 | Search loading | Spinner + status text while the query is in flight |
+| Type badges | Localized labels in the UI language; English `doc_type` key on hover / in the info drawer |
 | Row click / Mit App öffnen | In-place editor (`POST …/launch`: macOS Word/Excel/LibreOffice, else Finder; Linux LibreOffice/xdg-open; Windows start). Office→Pages/Numbers alone is refused with a warning |
 | Im Dateimanager zeigen | Selects file in Finder/Explorer (`POST …/reveal`) |
 | Info icon | Slide-in data drawer with version history (timestamp, open, restore) |

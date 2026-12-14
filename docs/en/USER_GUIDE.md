@@ -98,11 +98,15 @@ Historical versions open as a copy so saving there does not overwrite the origin
 
 ### Badges
 
+Badges show the type **in the UI language** (e.g. “Tax”, “Invoice”). Hover shows the English key (`tax`, `invoice`, …).
+
 | Badge | Meaning |
 |-------|---------|
-| `pending` | Still waiting for analysis |
-| `invoice`, `receipt`, `bank`, `tax`, … | Document type from analysis |
-| `unknown` | No type yet (e.g. skipped asset) |
+| pending | Still waiting for analysis |
+| Invoice, Receipt, Bank, Tax, … | Document type from analysis |
+| unknown | No type yet (e.g. skipped asset) |
+
+The info drawer shows the localized label and the English key in parentheses.
 
 ---
 
@@ -116,6 +120,7 @@ The search field is always in the header.
   - `type:tax` — document type (**values are always English**: `tax`, `invoice`, … — not localized)  
   - `tag:steuer` — tag (free-form; often in the document language)  
   - `path:rechnungen` — path fragment  
+- Below the search field: **type chips** (localized labels). Click toggles `type:…` using the English key.
 - Umlauts are folded (`ä` ↔ `ae`).
 
 ### Folder scope
@@ -130,20 +135,20 @@ Results open the same way as in Activity: click to open, info for details.
 
 ## 6. Document types
 
-Analysis assigns one English type. Titles and tags are often in the document language.
+Analysis stores one **English** type (`tax`, `invoice`, …). The UI shows a localized label; search and chips still use the English keys. Titles and tags are often in the document language.
 
 | Type | Typical documents |
 |------|-------------------|
 | `invoice` | Invoice / Rechnung (including accountant bills) |
 | `receipt` | Receipt / Quittung / Beleg |
-| `contract` | Contract / Vertrag |
-| `letter` | Letter, reminder, cancellation |
+| `contract` | Contract, lease, insurance policy / application |
+| `letter` | Letter, reminder, cancellation, power of attorney |
 | `email` | E-mail |
 | `id` | ID / passport |
 | `bank` | Bank statement / Kontoauszug |
 | `recruiting` | CV, cover sheet, application pack |
-| `tax` | Tax notice, return, Finanzamt mail |
-| `other` | Offer, note, list, trade registration, … |
+| `tax` | Tax notice, return, Finanzamt mail (not advisor tip sheets) |
+| `other` | Offer, note, tip newsletter, SEPA mandate, trade registration, … |
 
 If a type looks wrong, open the document and use **Re-analyze**, or ask an admin to refresh enrich rules after a Heimdall update.
 

@@ -98,11 +98,15 @@ Historische Versionen öffnen als Kopie — Speichern überschreibt das Original
 
 ### Badges
 
+Badges zeigen den Typ **in der UI-Sprache** (z. B. „Steuer“, „Rechnung“). Hover zeigt den englischen Schlüssel (`tax`, `invoice`, …).
+
 | Badge | Bedeutung |
 |-------|-----------|
-| `pending` | Noch in der Analyse-Warteschlange |
-| `invoice`, `receipt`, `bank`, `tax`, … | Dokumenttyp aus der Analyse |
-| `unknown` | Noch kein Typ (z. B. übersprungenes Asset) |
+| ausstehend / pending | Noch in der Analyse-Warteschlange |
+| Rechnung, Beleg, Kontoauszug, Steuer, … | Dokumenttyp aus der Analyse |
+| unbekannt | Noch kein Typ (z. B. übersprungenes Asset) |
+
+Im Info-Drawer steht der lokalisierte Name und in Klammern der englische Schlüssel.
 
 ---
 
@@ -116,6 +120,7 @@ Das Suchfeld sitzt dauerhaft in der Kopfzeile.
   - `type:tax` — Dokumenttyp (**Werte immer englisch**: `tax`, `invoice`, … — nicht `steuer`)  
   - `tag:steuer` — Tag (frei wählbar, oft in Dokumentsprache)  
   - `path:rechnungen` — Pfadfragment  
+- Unter dem Suchfeld: **Typ-Chips** (lokalisiert beschriftet). Klick setzt/entfernt `type:…` mit dem englischen Schlüssel.
 - Umlaute werden gefaltet (`ä` ↔ `ae`).
 
 ### Ordner-Scope
@@ -130,20 +135,20 @@ Treffer öffnest du wie in der Aktivität: Klick zum Öffnen, Info für Details.
 
 ## 6. Dokumenttypen
 
-Die Analyse vergibt einen englischen Typ. Titel und Tags sind oft in der Dokumentsprache.
+Die Analyse speichert einen **englischen** Typ (`tax`, `invoice`, …). Die UI zeigt ihn lokalisiert; Suche und Chips nutzen weiter die englischen Schlüssel. Titel und Tags sind oft in der Dokumentsprache.
 
 | Typ | Typische Dokumente |
 |-----|--------------------|
 | `invoice` | Rechnung (auch Steuerberater-Rechnungen) |
 | `receipt` | Quittung / Beleg |
-| `contract` | Vertrag |
-| `letter` | Brief, Mahnung, Kündigung |
+| `contract` | Vertrag, Leasing, Versicherungspolice / -antrag |
+| `letter` | Brief, Mahnung, Kündigung, Vollmacht |
 | `email` | E-Mail |
 | `id` | Ausweis / Reisepass |
 | `bank` | Kontoauszug |
 | `recruiting` | CV, Deckblatt, Bewerbungsunterlagen |
-| `tax` | Steuerbescheid, Steuererklärung, Finanzamt |
-| `other` | Angebot, Notiz, Liste, Gewerbeanmeldung, … |
+| `tax` | Steuerbescheid, Steuererklärung, Finanzamt (keine Tipps/Rundschreiben) |
+| `other` | Angebot, Notiz, Tipps-Rundschreiben, SEPA-Mandat, Gewerbeanmeldung, … |
 
 Wirkt ein Typ falsch: Dokument öffnen und **Erneut analysieren**, oder nach einem Heimdall-Update die Enrich-Regeln aktualisieren lassen.
 

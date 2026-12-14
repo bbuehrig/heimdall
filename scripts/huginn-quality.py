@@ -21,6 +21,8 @@ HINT = {
     "letter": "letter",
     "vertrag": "contract",
     "contract": "contract",
+    "haftpflicht": "contract",
+    "versicherungsschein": "contract",
     "kontoauszug": "bank",
     "bank": "bank",
     "lebenslauf": "recruiting",
@@ -35,6 +37,10 @@ HINT = {
     "memo": "other",
     "angebot": "other",
     "protokoll": "other",
+    "wissenswertes": "other",
+    "rundschreiben": "other",
+    "sepa-mandat": "other",
+    "sepa_mandat": "other",
 }
 
 
@@ -56,7 +62,14 @@ def main() -> int:
 
     for d in docs:
         path = d.get("relative_path") or d.get("file_name") or ""
-        if "bench/" not in path.replace("\\", "/"):
+        norm = path.replace("\\", "/")
+        # Default: bench + echtdata. Pass scope as 2nd arg: bench|echtdata|all
+        scope = sys.argv[2] if len(sys.argv) > 2 else "all"
+        if scope == "bench" and "bench/" not in norm:
+            continue
+        if scope == "echtdata" and "echtdata/" not in norm:
+            continue
+        if scope == "all" and "bench/" not in norm and "echtdata/" not in norm:
             continue
         key, expect = hint_from_name(path)
         if not key:

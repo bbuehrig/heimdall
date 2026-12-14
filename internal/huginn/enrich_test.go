@@ -171,11 +171,73 @@ func TestFilenameHintsRealWorld(t *testing.T) {
 		"echtdata/2bconsult/Stadtsparkasse/Kontoauszug/Konto_Auszug_2019.pdf":   "bank",
 		"echtdata/2bconsult/Apple/2018-11-20 Kündigung Leasingvertrag.pdf":      "letter",
 		"echtdata/2bconsult/Finanzamt/Steuernummern.odt":                       "tax",
+		"echtdata/2bconsult/ETL Treuhand/Tipps/2017-06-06 Tipps und Wissenswertes Juni 2017.pdf": "other",
+		"echtdata/2bconsult/ETL Treuhand/Tipps/Rundschreiben Mai.pdf":           "other",
+		"echtdata/2bconsult/Exali/2016:2017/SEPA-Mandat_IT-Haftpflicht_43557.pdf": "other",
+		"echtdata/2bconsult/Exali/2017:2018/HP_Police_IT-Haftpflicht_43557.pdf": "contract",
+		"echtdata/2bconsult/Exali/2016:2017/HP_Antrag_IT-Haftpflicht_43557.pdf": "contract",
+		"echtdata/2bconsult/ElsterOnline/2016-11-21 Aktivierung Ihres Benutzerkontos beim ElsterOnline-Portal.pdf": "other",
+		"echtdata/2bconsult/ETL Treuhand/2016-12-12 Vollmachten zur Vertretung in Steuersachen.pdf": "letter",
+		"echtdata/2bconsult/Stadtsparkasse Burgdorf/2018-04-25 Preisanpassung Girokonto.pdf": "letter",
+		"echtdata/2bconsult/Exali/2016:2017/Mitteilung nach 19 VVG 18.2.2013.pdf": "letter",
 	}
 	for path, want := range cases {
 		if got := filenameTypeHint(path); got != want {
 			t.Fatalf("%s: got %q want %q", path, got, want)
 		}
+	}
+}
+
+func TestEnrichTippsNotTax(t *testing.T) {
+	res := &storage.AnalysisResult{
+		DocType: "tax", Confidence: 0.9, Language: "de",
+		Title: "Einkommensteuerbescheid 2016",
+		Tags:  []string{"steuer", "finanzamt"},
+		Extracted: map[string]string{},
+	}
+	path := "echtdata/2bconsult/ETL Treuhand/Tipps/2017-06-06 Tipps und Wissenswertes Juni 2017.pdf"
+	enrichAnalysis(res, "ETL Treuhand\nTIPPS & WISSENSWERTES Für UNTERNEHMER\nFinanzamt Hinweise", path)
+	if res.DocType != "other" {
+		t.Fatalf("doc_type=%q want other", res.DocType)
+	}
+}
+
+func TestEnrichInsuranceNotInvoiceOrRecruiting(t *testing.T) {
+	res := &storage.AnalysisResult{
+		DocType: "invoice", Confidence: 0.95, Language: "de",
+		Title: "Rechnung EX.MPI.43557 – exali GmbH",
+		Extracted: map[string]string{"invoice_number": "EX.MPI.43557", "vendor": "exali GmbH"},
+	}
+	path := "echtdata/2bconsult/Exali/2017:2018/HP_Police_IT-Haftpflicht_43557.pdf"
+	enrichAnalysis(res, "Versicherungsschein\nIT-Haftpflicht\nNr. EX.MPI.43557", path)
+	if res.DocType != "contract" {
+		t.Fatalf("doc_type=%q want contract", res.DocType)
+	}
+
+	res2 := &storage.AnalysisResult{
+		DocType: "recruiting", Confidence: 0.6, Language: "de",
+		Title: "HP Antrag", Extracted: map[string]string{},
+	}
+	enrichAnalysis(res2, "Antrag IT-Haftpflicht", "echtdata/2bconsult/Exali/2016:2017/HP_Antrag_IT-Haftpflicht_43557.pdf")
+	if res2.DocType != "contract" {
+		t.Fatalf("doc_type=%q want contract", res2.DocType)
+	}
+}
+
+func TestEnrichScrubsFalseKontoauszugTitle(t *testing.T) {
+	res := &storage.AnalysisResult{
+		DocType: "bank", Confidence: 0.9, Language: "de",
+		Title: "Kontoauszug – Sparkasse Hannover",
+		Tags:  []string{"bank", "kontoauszug"},
+		Extracted: map[string]string{"iban": "DE53250501800000517321", "vendor": "Sparkasse Hannover"},
+	}
+	path := "echtdata/2bconsult/Gewerbe/2016-11-07 Auskunft aus dem Gewerberegister.pdf"
+	enrichAnalysis(res, "Landeshauptstadt Hannover\nAuskunft aus dem Gewerberegister\nAngaben zum Betrieb", path)
+	if res.DocType == "bank" {
+		t.Fatalf("doc_type should not stay bank")
+	}
+	if looksLikeBankTitle(res.Title) {
+		t.Fatalf("title still bank-like: %q", res.Title)
 	}
 }
 

@@ -36,7 +36,7 @@ html, body {
 .top {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: flex-start;
   gap: 1rem;
   padding: 1.15rem 2rem;
   border-bottom: 1px solid var(--line);
@@ -82,8 +82,9 @@ html, body {
 .header-search {
   flex: 1;
   min-width: 12rem;
-  max-width: 34rem;
+  max-width: 42rem;
   margin: 0 0.5rem;
+  padding-top: 0.15rem;
 }
 
 .header-search .search-hint {
@@ -115,11 +116,52 @@ html, body {
   display: none;
 }
 
+.type-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.45rem;
+  max-width: 100%;
+}
+
+.type-chip {
+  appearance: none;
+  border: 1px solid rgba(31, 111, 91, 0.22);
+  border-radius: 999px;
+  background: rgba(255, 252, 245, 0.75);
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.72rem;
+  letter-spacing: 0.02em;
+  padding: 0.22rem 0.55rem;
+  cursor: pointer;
+  line-height: 1.2;
+}
+
+.type-chip:hover {
+  color: var(--accent);
+  border-color: rgba(31, 111, 91, 0.4);
+}
+
+.type-chip.is-active {
+  color: var(--accent);
+  border-color: rgba(31, 111, 91, 0.45);
+  background: rgba(31, 111, 91, 0.1);
+  font-weight: 600;
+}
+
+.type-key {
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 0.9em;
+}
+
 .header-actions {
   display: flex;
   align-items: center;
   gap: 0.85rem;
   flex-shrink: 0;
+  padding-top: 0.15rem;
 }
 
 .locale-field {
@@ -708,14 +750,15 @@ button:active {
 }
 
 .badge {
-  font-size: 0.7rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: 0.72rem;
+  letter-spacing: 0.02em;
+  font-weight: 600;
   color: var(--accent);
   border: 1px solid rgba(31, 111, 91, 0.25);
   border-radius: 999px;
   padding: 0.28rem 0.6rem;
   background: rgba(255, 252, 245, 0.7);
+  white-space: nowrap;
 }
 
 .badge.pending {

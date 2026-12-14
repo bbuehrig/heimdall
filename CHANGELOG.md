@@ -28,6 +28,10 @@ Current version: see `internal/version/version.go`.
     plain text is empty; reject garbage amounts/IBANs/invoice numbers
     (`BRUTTO`, `10/2016`, `PS880ZERTIFIZIERT`); skip website/decorative images
     in HUGINN; watch ignores `**/website/**`.
+  - Echtdata pass: Tipps/Rundschreiben → `other` (not `tax`); SEPA-Mandate →
+    `other`; IT-Haftpflicht Police/Antrag/Bedingungen → `contract`; Elster
+    Aktivierung / Vollmacht / Preisanpassung / VVG-Mitteilung via filename;
+    scrub stale Kontoauszug-/Rechnung-/Bescheid-titles after type demotion.
 - **Document types & titles**
   - Extended `doc_type` enum (still English, fixed set):
     `invoice` · `receipt` · `contract` · `letter` · `email` · `id` ·
@@ -36,7 +40,7 @@ Current version: see `internal/version/version.go`.
     accepted and normalized).
   - `recruiting` = CV / Lebenslauf / Kandidatendeckblatt / Bewerbung.
   - `tax` = Bescheid, Steuererklärung, Voranmeldung, Finanzamt (accountant
-    invoices for tax prep stay `invoice`).
+    invoices for tax prep stay `invoice`; advisor tip sheets stay `other`).
   - Better titles/tags for Kontoauszüge, Gewerbean-/abmeldungen, Quittungen,
     Recruiting-Deckblätter, and letters/tax docs with `Thema:`/`Betreff:`.
   - UI badge fallback for missing `doc_type` is **`unknown`** (not an analysis
@@ -52,6 +56,11 @@ Current version: see `internal/version/version.go`.
   - Default view is **Folders** (not Activity).
   - Last view, folder path, Contents/Columns mode, search query, and search
     scope are restored from `localStorage` after reload or Heimdall restart.
+- **UI – localized document types**
+  - Badges and the info drawer show `doc_type` in the UI language
+    (DE: Steuer, Rechnung, …); hover / drawer keep the English key.
+  - Header **type chips** toggle `type:tax` / `type:invoice` / … (English
+    keys only) without typing the filter by hand.
 - **Documentation**
   - Bilingual **user handbooks** (usage-first; install/config as one chapter):
     [`docs/en/USER_GUIDE.md`](./docs/en/USER_GUIDE.md) and
