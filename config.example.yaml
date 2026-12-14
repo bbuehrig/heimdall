@@ -22,6 +22,8 @@ watch:
     - "*.temp"
     - "*.crdownload"
     - "*.part"
+    - "**/website/**"
+    - "**/node_modules/**"
 
 huginn:
   enabled: true

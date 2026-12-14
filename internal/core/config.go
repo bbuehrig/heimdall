@@ -99,6 +99,8 @@ func DefaultConfig() Config {
 				"*.temp",
 				"*.crdownload",
 				"*.part",
+				"**/website/**",
+				"**/node_modules/**",
 			},
 		},
 		Huginn: HuginnConfig{

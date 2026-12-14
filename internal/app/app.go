@@ -136,6 +136,16 @@ func (a *App) Run(ctx context.Context) error {
 		AnalyzeDocument: func(ctx context.Context, id string) (any, error) {
 			return a.huginn.AnalyzeNow(ctx, id)
 		},
+		EnrichDocument: func(id string) (any, error) {
+			return a.huginn.ReenrichNow(id)
+		},
+		EnrichAllDocuments: func() (any, error) {
+			n, err := a.huginn.ReenrichAll()
+			if err != nil {
+				return nil, err
+			}
+			return map[string]any{"updated": n}, nil
+		},
 		OpenDocument: func(id string) (string, string, error) {
 			doc, err := a.store.Get(id)
 			if err != nil {
@@ -254,6 +264,7 @@ func (a *App) Run(ctx context.Context) error {
 		},
 		HealthExtra: func() map[string]any {
 			indexed, _ := a.muninn.Count()
+			active, pending, done, total := a.huginn.Stats()
 			return map[string]any{
 				"data_dir": a.cfg.DataDir,
 				"watch":    a.store.Root(),
@@ -264,6 +275,10 @@ func (a *App) Run(ctx context.Context) error {
 					"vision_model": a.cfg.Huginn.VisionModel,
 					"text_model":   a.cfg.Huginn.TextModel,
 					"correct_ocr":  a.cfg.Huginn.CorrectOCR,
+					"active":       active,
+					"pending":      pending,
+					"done":         done,
+					"total":        total,
 				},
 				"muninn": map[string]any{
 					"indexed": indexed,

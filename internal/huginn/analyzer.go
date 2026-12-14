@@ -27,6 +27,11 @@ type Analyzer struct {
 	cancel   context.CancelFunc
 	wg       sync.WaitGroup
 	inflight sync.Map // doc ID → struct{}, dedupe concurrent analysis
+
+	// batch progress for UI: done/total across the current NeedsAnalyze wave
+	batchMu    sync.Mutex
+	batchDone  int
+	batchTotal int
 }
 
 func NewAnalyzer(cfg core.HuginnConfig, store *storage.Store, provider Provider, log *slog.Logger) *Analyzer {
@@ -50,6 +55,49 @@ func (a *Analyzer) notifySaved(id string) {
 }
 
 func (a *Analyzer) Name() string { return "huginn" }
+
+// Stats reports in-flight analyses, queue depth, and batch done/total for the progress UI.
+func (a *Analyzer) Stats() (active, pending, done, total int) {
+	a.inflight.Range(func(_, _ any) bool {
+		active++
+		return true
+	})
+	docs, err := a.store.PendingAnalysis()
+	if err == nil {
+		pending = len(docs)
+	}
+	done, total = a.progressAgainst(pending, active)
+	return active, pending, done, total
+}
+
+// progressAgainst tracks how many docs finished in the current analysis wave.
+func (a *Analyzer) progressAgainst(pending, active int) (done, total int) {
+	a.batchMu.Lock()
+	defer a.batchMu.Unlock()
+	if pending == 0 && active == 0 {
+		a.batchDone = 0
+		a.batchTotal = 0
+		return 0, 0
+	}
+	// pending still includes in-flight docs (NeedsAnalyze cleared only after persist).
+	need := a.batchDone + pending
+	if need > a.batchTotal {
+		a.batchTotal = need
+	}
+	if a.batchTotal < 1 {
+		a.batchTotal = pending
+	}
+	return a.batchDone, a.batchTotal
+}
+
+func (a *Analyzer) noteBatchFinished() {
+	a.batchMu.Lock()
+	defer a.batchMu.Unlock()
+	a.batchDone++
+	if a.batchTotal < a.batchDone {
+		a.batchTotal = a.batchDone
+	}
+}
 
 func (a *Analyzer) Start(ctx context.Context) error {
 	if !a.cfg.Enabled {
@@ -165,6 +213,82 @@ func (a *Analyzer) AnalyzeNow(ctx context.Context, id string) (*storage.Analysis
 	return a.analyzeDocument(ctx, doc), nil
 }
 
+// ReenrichNow re-applies deterministic field/type heuristics without calling the LLM.
+func (a *Analyzer) ReenrichNow(id string) (*storage.AnalysisResult, error) {
+	doc, err := a.store.Get(id)
+	if err != nil {
+		return nil, err
+	}
+	if doc == nil {
+		return nil, ErrNotFound
+	}
+	return a.reenrichDocument(doc)
+}
+
+// ReenrichAll walks all stored documents and re-applies enrich heuristics.
+func (a *Analyzer) ReenrichAll() (updated int, err error) {
+	docs, err := a.store.List()
+	if err != nil {
+		return 0, err
+	}
+	for i := range docs {
+		if _, e := a.reenrichDocument(&docs[i]); e != nil {
+			continue
+		}
+		updated++
+	}
+	return updated, nil
+}
+
+func (a *Analyzer) reenrichDocument(doc *storage.Document) (*storage.AnalysisResult, error) {
+	res := &storage.AnalysisResult{
+		Provider:   a.provider.Name(),
+		Model:      a.provider.TextModel(),
+		AnalyzedAt: time.Now().UTC(),
+		DocType:    doc.DocType,
+		Title:      doc.Title,
+		Summary:    doc.Summary,
+		Tags:       append([]string(nil), doc.Tags...),
+		Extracted:  map[string]string{},
+		Language:   "en",
+	}
+	if doc.Analysis != nil {
+		*res = *doc.Analysis
+		res.Extracted = map[string]string{}
+		for k, v := range doc.Analysis.Extracted {
+			res.Extracted[k] = v
+		}
+		if len(res.Extracted) == 0 {
+			for k, v := range doc.Extracted {
+				res.Extracted[k] = v
+			}
+		}
+	} else if doc.Extracted != nil {
+		for k, v := range doc.Extracted {
+			res.Extracted[k] = v
+		}
+	}
+	text := strings.TrimSpace(doc.PlainText)
+	if text == "" && doc.Analysis != nil {
+		text = strings.TrimSpace(doc.Analysis.FullText)
+	}
+	if text == "" {
+		path := a.store.AbsPath(doc.RelativePath)
+		if media, err := loadMedia(path, a.cfg.MaxPages, "", ""); err == nil && media.Kind == "text" {
+			text = media.Text
+		}
+	}
+	if text != "" {
+		res.FullText = text
+	}
+	enrichAnalysis(res, text, doc.RelativePath)
+	if err := a.store.ApplyAnalysis(doc.ID, res); err != nil {
+		return res, err
+	}
+	a.notifySaved(doc.ID)
+	return res, nil
+}
+
 var ErrNotFound = errNotFound{}
 
 type errNotFound struct{}
@@ -183,7 +307,13 @@ func (a *Analyzer) analyzeDocument(ctx context.Context, doc *storage.Document) *
 			Error:    "analysis already in progress",
 		}
 	}
-	defer a.inflight.Delete(doc.ID)
+	defer func() {
+		a.inflight.Delete(doc.ID)
+		// Count toward batch progress only when the doc left the NeedsAnalyze queue.
+		if d, err := a.store.Get(doc.ID); err == nil && d != nil && !d.NeedsAnalyze {
+			a.noteBatchFinished()
+		}
+	}()
 
 	start := time.Now()
 	path := a.store.AbsPath(doc.RelativePath)
@@ -193,6 +323,28 @@ func (a *Analyzer) analyzeDocument(ctx context.Context, doc *storage.Document) *
 		Provider:   a.provider.Name(),
 		Model:      a.provider.TextModel(),
 		AnalyzedAt: time.Now().UTC(),
+	}
+
+	// Skip website/decorative assets — they drown the queue and invent bogus types.
+	if isNonDocumentAsset(doc.RelativePath) {
+		skipped := &storage.AnalysisResult{
+			Provider:   result.Provider,
+			Model:      result.Model,
+			AnalyzedAt: result.AnalyzedAt,
+			DocType:    "other",
+			Title:      titleFromFilename(path),
+			Summary:    "Skipped non-document asset (website/media).",
+			Language:   "und",
+			Confidence: 0.99,
+			Extracted:  map[string]string{},
+		}
+		if err := a.store.ApplyAnalysis(doc.ID, skipped); err != nil {
+			a.log.Warn("persist skip failed", "id", doc.ID, "err", err)
+		} else {
+			a.notifySaved(doc.ID)
+		}
+		a.log.Info("skipped asset", "id", doc.ID, "path", doc.RelativePath, "took", time.Since(start).String())
+		return skipped
 	}
 
 	media, err := loadMedia(path, a.cfg.MaxPages, doc.PlainText, doc.PlainTextSource)
@@ -219,7 +371,7 @@ func (a *Analyzer) analyzeDocument(ctx context.Context, doc *storage.Document) *
 		media.Text = a.maybeCorrectOCR(ctx, media)
 	}
 
-	raw, err := a.runAnalysis(ctx, path, media)
+	raw, err := a.runAnalysis(ctx, path, media, false)
 	if err != nil {
 		result.Error = err.Error()
 		_ = a.store.ApplyAnalysis(doc.ID, result)
@@ -228,33 +380,19 @@ func (a *Analyzer) analyzeDocument(ctx context.Context, doc *storage.Document) *
 		return result
 	}
 
-	parsed, err := parseAnalysis(raw)
-	if err != nil {
-		result.Error = err.Error()
-		result.RawResponse = raw
-		_ = a.store.ApplyAnalysis(doc.ID, result)
-		a.notifySaved(doc.ID)
-		return result
+	parsed := a.finishParse(raw, path, media)
+	if needsClassifyRetry(parsed) && media.Kind == "text" && strings.TrimSpace(media.Text) != "" {
+		a.log.Info("retrying classification", "id", doc.ID, "type", parsed.DocType, "confidence", parsed.Confidence)
+		if raw2, err2 := a.runAnalysis(ctx, path, media, true); err2 == nil {
+			parsed2 := a.finishParse(raw2, path, media)
+			parsed = preferAnalysis(parsed, parsed2)
+		} else {
+			a.log.Warn("classification retry failed", "id", doc.ID, "err", err2)
+		}
 	}
 	parsed.Provider = result.Provider
 	parsed.Model = result.Model
 	parsed.AnalyzedAt = result.AnalyzedAt
-	// Prefer authoritative extracted/OCR text over model-rewritten full_text.
-	if media.Kind == "text" && strings.TrimSpace(media.Text) != "" {
-		parsed.FullText = media.Text
-		if parsed.Error != "" {
-			// Classification JSON may be truncated; keep OCR text anyway.
-			parsed.Error = ""
-			if parsed.DocType == "" {
-				parsed.DocType = "other"
-			}
-		}
-	}
-	if isGenericTitle(parsed.Title) {
-		if ft := titleFromFilename(path); ft != "" {
-			parsed.Title = ft
-		}
-	}
 	if parsed.Error != "" {
 		a.log.Warn("partial parse", "id", doc.ID, "err", parsed.Error)
 	}
@@ -268,7 +406,35 @@ func (a *Analyzer) analyzeDocument(ctx context.Context, doc *storage.Document) *
 	return parsed
 }
 
-func (a *Analyzer) runAnalysis(ctx context.Context, path string, media *mediaPayload) (string, error) {
+func (a *Analyzer) finishParse(raw, path string, media *mediaPayload) *storage.AnalysisResult {
+	parsed, _ := parseAnalysis(raw)
+	if parsed == nil {
+		parsed = &storage.AnalysisResult{RawResponse: raw, Error: "empty parse"}
+	}
+	// Prefer authoritative extracted/OCR text over model-rewritten full_text.
+	if media != nil && media.Kind == "text" && strings.TrimSpace(media.Text) != "" {
+		parsed.FullText = media.Text
+		if parsed.Error != "" {
+			parsed.Error = ""
+			if parsed.DocType == "" {
+				parsed.DocType = "other"
+			}
+		}
+	}
+	text := ""
+	if media != nil {
+		text = media.Text
+	}
+	enrichAnalysis(parsed, text, path)
+	if isGenericTitle(parsed.Title) {
+		if ft := titleFromFilename(path); ft != "" {
+			parsed.Title = ft
+		}
+	}
+	return parsed
+}
+
+func (a *Analyzer) runAnalysis(ctx context.Context, path string, media *mediaPayload, retry bool) (string, error) {
 	switch media.Kind {
 	case "image":
 		return a.analyzeImages(ctx, path, media)
@@ -278,8 +444,12 @@ func (a *Analyzer) runAnalysis(ctx context.Context, path string, media *mediaPay
 		if truncated {
 			note = "\nNote: only a prefix of a large document/spreadsheet is shown for classification; Heimdall keeps the extracted text separately."
 		}
+		prompt := analysisPrompt + "\nFilename: " + filepath.Base(path) + note
+		if retry {
+			prompt += classifyRetryHint
+		}
 		return a.provider.AnalyzeText(ctx, TextRequest{
-			Prompt: analysisPrompt + "\nFilename: " + filepath.Base(path) + note,
+			Prompt: prompt,
 			Body:   body,
 		})
 	}

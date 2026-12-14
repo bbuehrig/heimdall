@@ -6,7 +6,7 @@ Return a single JSON object only. No markdown, no commentary, no bullet lists.
 Use exactly this schema:
 
 {
-  "doc_type": "invoice|receipt|contract|letter|email|id|other",
+  "doc_type": "invoice|receipt|contract|letter|email|id|bank|recruiting|tax|other",
   "title": "short human title",
   "summary": "1-3 sentence summary in the document language",
   "full_text": "full OCR or extracted plain text",
@@ -30,22 +30,49 @@ Rules:
   (e.g. never use "classification" instead of doc_type/title/summary).
 - doc_type MUST be exactly one English enum value from the schema above.
   Never localize doc_type. Examples: German "Rechnung"/"Faktura" → "invoice";
-  "Quittung"/"Beleg" → "receipt"; "Vertrag" → "contract"; "Brief" → "letter".
-  Spreadsheets, directories, tables, and lists → "other".
+  "Quittung"/"Beleg" → "receipt"; "Vertrag" → "contract"; "Brief" → "letter";
+  "Kontoauszug" / "bank statement" / "account statement" → "bank";
+  CVs, Lebensläufe, candidate cover sheets ("Kandidatendeckblatt"), recruiting
+  packs → "recruiting";
+  tax filings/notices ("Steuererklärung", "Bescheid", "Voranmeldung", Finanzamt)
+  → "tax".
+  Spreadsheets, directories, tables, lists, offers/quotes ("Angebot"), notes,
+  memos, protocols, and delivery notes ("Lieferschein") → "other" (NOT invoice).
+  Leasing/framework agreements → "contract". Cancellations ("Kündigung") /
+  reminders ("Mahnung") → "letter" (unless they are tax reminders → "tax").
+  Accountant invoices for preparing a tax return are still "invoice", not "tax".
+- If the text has an explicit label like "Typ: angebot" / "Typ: rechnung",
+  follow that label (angebot→other, rechnung→invoice, brief→letter,
+  kontoauszug→bank, bewerbung→recruiting, steuer→tax).
+- amount must be a numeric value (e.g. 17493.00), never words like BRUTTO/NETTO.
+- date must be a real calendar date (no 2016-01-00).
 - extracted.vendor = issuer/seller (who created the invoice).
   extracted.customer = bill-to / recipient (who pays).
   Do not swap them.
+- For invoices/receipts ALWAYS try to fill: vendor, customer (if present),
+  date (ISO YYYY-MM-DD when possible), amount (decimal dot), currency (EUR/…),
+  invoice_number, iban (no spaces) when visible.
+- Prefer the final/total amount (Brutto/Gesamt/Total), not line-item prices.
 - title should be short and patterned when possible:
   invoice: "Rechnung <invoice_number> – <vendor> an <customer>"
   receipt: "Beleg – <vendor>"
+  bank: "Kontoauszug <period> – <bank>" / "Bank statement <period> – <bank>"
+  recruiting: "Kandidatendeckblatt – <name>" / "CV – <name>"
+  tax: prefer subject/Thema or form name, e.g. "Einkommensteuerbescheid 2016"
   other/table: use column topic, e.g. "Stromnetzbetreiber" or "Kundenliste".
   Keep title free of filenames and random extra tokens.
 - summary: 1-3 sentences in the document language; do not just repeat the title.
 - Prefer field values and titles in the document language (DE/EN/ES/FR/… as detected).
 - Leave extracted fields empty when unknown.
-- confidence is 0..1 for overall classification quality.
+- confidence is 0..1 for overall classification quality. Use <0.5 when unsure.
 - If document text is provided below, set "full_text" to "" (empty). Heimdall keeps the OCR text separately.
 - Do not invent facts that are not supported by the document text.`
+
+// classifyRetryHint is appended on a second classification pass.
+const classifyRetryHint = `
+RETRY: Previous classification was weak or incomplete.
+Focus on: correct doc_type, vendor vs customer, invoice_number, date, amount, currency, iban.
+Return complete JSON again. Prefer empty strings over guesses.`
 
 // ocrCorrectPrompt repairs noisy OCR without inventing new document content.
 const ocrCorrectPrompt = `You are HUGINN OCR correction for Heimdall.

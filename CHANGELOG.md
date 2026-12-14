@@ -4,6 +4,51 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versioning follows [Semantic Versioning](https://semver.org/).
 Current version: see `internal/version/version.go`.
 
+### 0.1.1 – HUGINN hardening, richer types, analysis progress
+
+- **HUGINN hardening**
+  - Deterministic field enrichment (IBAN, invoice number, amount, date, currency)
+    when the model leaves gaps; doc_type keyword heuristics.
+  - Structured metadata (`Typ:`, `VendorRef:`, `Seriennummer:`) and filename
+    hints override false invoice classifications (e.g. Angebot/Notiz/Memo).
+  - Stronger amount normalization (`17,493,00€` → `17493.00`); prefer serial
+    numbers over `#NNNN` document indices.
+  - One classification retry on low confidence / incomplete invoice fields /
+    parse weakness; keep the stronger of both passes (no longer retries every
+    confident `other`).
+  - Broader `doc_type` / language normalization; confidence calibration from
+    filled fields.
+  - Tesseract: prefer `deu+eng` first, then up to 6 installed packs; README
+    documents language packs for TR/UK/RO/SV/AR/EL/….
+  - `scripts/huginn-quality.py` samples live API accuracy vs bench filename hints.
+  - `POST /api/huginn/reenrich` (and `…/analyze?enrich=1`) re-applies heuristics
+    without an LLM call — useful after enrich rule upgrades.
+  - Real-world DE business filenames (CV, Bescheid, Kontoauszug, Angebot,
+    Kündigung, Leasingvertrag, …) always win over model guesses — also when
+    plain text is empty; reject garbage amounts/IBANs/invoice numbers
+    (`BRUTTO`, `10/2016`, `PS880ZERTIFIZIERT`); skip website/decorative images
+    in HUGINN; watch ignores `**/website/**`.
+- **Document types & titles**
+  - Extended `doc_type` enum (still English, fixed set):
+    `invoice` · `receipt` · `contract` · `letter` · `email` · `id` ·
+    **`bank`** · **`recruiting`** · **`tax`** · `other`.
+  - `bank` = Kontoauszug / bank statement (short name; `bank_statement` still
+    accepted and normalized).
+  - `recruiting` = CV / Lebenslauf / Kandidatendeckblatt / Bewerbung.
+  - `tax` = Bescheid, Steuererklärung, Voranmeldung, Finanzamt (accountant
+    invoices for tax prep stay `invoice`).
+  - Better titles/tags for Kontoauszüge, Gewerbean-/abmeldungen, Quittungen,
+    Recruiting-Deckblätter, and letters/tax docs with `Thema:`/`Betreff:`.
+  - UI badge fallback for missing `doc_type` is **`unknown`** (not an analysis
+    enum; was previously shown as `ready`).
+- **UI – analysis progress**
+  - Header progress bar shows **completed / total** (`huginn.done` /
+    `huginn.total` via `/api/health`), not worker count (`active≈1`) vs queue
+    depth.
+  - Batch counter advances as each document leaves `NeedsAnalyze`; queue growth
+    mid-run raises `total`.
+  - Health poll every 1s; document list refreshes while the queue is busy.
+
 ### 0.1.0 – Multilingual UI
 
 - **UI languages**

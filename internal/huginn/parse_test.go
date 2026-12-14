@@ -36,16 +36,35 @@ func TestNormalizeDocTypeEnglish(t *testing.T) {
 		"rechnung":     "invoice",
 		"Kaufrechnung": "invoice",
 		"invoice":      "invoice",
+		"Facture":      "invoice",
 		"Quittung":     "receipt",
 		"Vertrag":      "contract",
 		"Brief":        "letter",
 		"E-Mail":       "email",
-		"Ausweis":      "id",
-		"weird":        "other",
+		"Ausweis":         "id",
+		"Kontoauszug":     "bank",
+		"bank statement":  "bank",
+		"Bewerbung":       "recruiting",
+		"Lebenslauf":      "recruiting",
+		"recruiting":      "recruiting",
+		"Steuerbescheid":  "tax",
+		"Finanzamt":       "tax",
+		"tax":             "tax",
+		"weird":           "other",
+		"sales_invoice":   "invoice",
 	}
 	for in, want := range cases {
 		if got := normalizeDocType(in); got != want {
 			t.Fatalf("normalizeDocType(%q)=%q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestNormalizeLanguage(t *testing.T) {
+	if got := normalizeLanguage("de-DE"); got != "de" {
+		t.Fatalf("got %q", got)
+	}
+	if got := normalizeLanguage("ukr"); got != "uk" {
+		t.Fatalf("got %q", got)
 	}
 }

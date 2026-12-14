@@ -31,14 +31,25 @@ func tesseractAvailable() (lang string, ok bool) {
 			}
 			langs[line] = true
 		}
-		// Prefer a small multilingual set when packs are installed (speed vs coverage).
-		prefer := []string{"eng", "deu", "fra", "spa", "ita", "nld", "por", "pol", "rus", "ukr", "ces", "hun", "ron", "dan", "swe", "tur", "ell", "ara", "chi_sim", "jpn", "kor", "hin", "nep"}
+		// Core Latin pair first (product default DE/EN), then fill from installed packs.
+		// Cap keeps Tesseract reasonably fast; CJK/Arabic packs help only when installed.
+		prefer := []string{
+			"deu", "eng",
+			"fra", "nld", "spa", "ita", "por",
+			"pol", "rus", "ukr", "ces", "hun", "ron",
+			"dan", "swe", "tur", "ell",
+			"ara", "chi_sim", "jpn", "kor", "hin", "nep",
+		}
+		const maxLangs = 6
 		var picked []string
+		seen := map[string]bool{}
 		for _, p := range prefer {
-			if langs[p] {
-				picked = append(picked, p)
+			if !langs[p] || seen[p] {
+				continue
 			}
-			if len(picked) >= 4 {
+			seen[p] = true
+			picked = append(picked, p)
+			if len(picked) >= maxLangs {
 				break
 			}
 		}

@@ -300,8 +300,8 @@ function createDocRow(doc, { index = 0, showPath = true, compact = false, matche
   const ext = fileExt(doc.file_name || doc.relative_path);
   const kind = fileKind(ext);
   const badge = doc.needs_analyze
-    ? `<span class="badge pending">pending</span>`
-    : `<span class="badge">${escapeHtml(doc.doc_type || "ready")}</span>`;
+    ? `<span class="badge pending">${escapeHtml(t("pending"))}</span>`
+    : `<span class="badge">${escapeHtml(doc.doc_type || t("unknown"))}</span>`;
   const matchBits = (matches || [])
     .map((m) => matchLabel(m))
     .filter(Boolean);
@@ -1051,6 +1051,78 @@ function renderActiveView({ force = false } = {}) {
   }
 }
 
+let analyzeBusy = false;
+let lastHuginnStats = null;
+// Client-side fallback when the server has not yet reported done/total.
+let analyzeDoneLocal = 0;
+let analyzeTotalLocal = 0;
+let analyzePrevPending = 0;
+
+function updateAnalyzeProgress(huginn) {
+  const root = document.getElementById("analyzeProgress");
+  const label = document.getElementById("analyzeProgressLabel");
+  const fill = document.getElementById("analyzeProgressFill");
+  const track = document.getElementById("analyzeProgressTrack");
+  if (!root || !label || !fill || !track) return;
+
+  if (huginn) lastHuginnStats = huginn;
+  const src = huginn || { active: 0, pending: 0 };
+  const active = Number(src.active || 0);
+  const pending = Number(src.pending || 0);
+  const busy = active > 0 || pending > 0;
+  analyzeBusy = busy;
+
+  if (!busy) {
+    analyzeDoneLocal = 0;
+    analyzeTotalLocal = 0;
+    analyzePrevPending = 0;
+    root.hidden = true;
+    root.classList.remove("is-indeterminate");
+    fill.style.width = "0%";
+    track.setAttribute("aria-valuenow", "0");
+    return;
+  }
+
+  let done = Number(src.done);
+  let total = Number(src.total);
+  const serverProgress = Number.isFinite(done) && Number.isFinite(total) && total > 0;
+
+  if (!serverProgress) {
+    if (analyzeTotalLocal === 0) {
+      analyzeTotalLocal = Math.max(pending, active, 1);
+      analyzeDoneLocal = 0;
+      analyzePrevPending = pending;
+    } else if (pending > analyzePrevPending) {
+      analyzeTotalLocal += pending - analyzePrevPending;
+    } else if (pending < analyzePrevPending) {
+      analyzeDoneLocal += analyzePrevPending - pending;
+    }
+    analyzePrevPending = pending;
+    analyzeTotalLocal = Math.max(analyzeTotalLocal, analyzeDoneLocal + pending);
+    done = analyzeDoneLocal;
+    total = analyzeTotalLocal;
+  }
+
+  const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
+  const indeterminate = done === 0 && active > 0 && pending > 0;
+
+  root.hidden = false;
+  root.classList.toggle("is-indeterminate", indeterminate);
+  if (!indeterminate) {
+    fill.style.width = `${pct}%`;
+    track.setAttribute("aria-valuenow", String(pct));
+  } else {
+    fill.style.width = "";
+    track.setAttribute("aria-valuenow", "0");
+  }
+  label.textContent = t("analyzeProgress", {
+    done,
+    total,
+    active,
+    pending,
+  });
+}
+
 async function loadHealth() {
   const el = document.getElementById("status");
   try {
@@ -1063,11 +1135,13 @@ async function loadHealth() {
       lastHealthText = text;
       el.textContent = text;
     }
+    updateAnalyzeProgress(h.huginn);
   } catch {
     if (lastHealthText !== "offline") {
       lastHealthText = "offline";
-      el.textContent = "offline";
+      el.textContent = t("offline");
     }
+    updateAnalyzeProgress(null);
   }
 }
 
@@ -1230,6 +1304,7 @@ document.addEventListener("keydown", (ev) => {
 
 window.onHeimdallLocaleChange = function () {
   syncSearchScopeBtn();
+  if (lastHuginnStats) updateAnalyzeProgress(lastHuginnStats);
   setView(currentView);
   if (currentView === "search") {
     runSearch(searchQuery, { force: true });
@@ -1246,5 +1321,9 @@ loadHealth();
 loadDocuments();
 setInterval(() => {
   loadHealth();
+  // Refresh document list faster while HUGINN is working so badges catch up.
+  if (analyzeBusy) loadDocuments();
+}, 1000);
+setInterval(() => {
   loadDocuments();
 }, 8000);

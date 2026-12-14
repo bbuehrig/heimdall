@@ -23,6 +23,12 @@ func canonicalizeTitle(docType, language, modelTitle string, extracted map[strin
 		return firstNonEmpty(cleanTitle(modelTitle), labelFor(lang, "email"))
 	case "id":
 		return firstNonEmpty(cleanTitle(modelTitle), labelFor(lang, "id"))
+	case "bank":
+		return labeledTitle(lang, "bank", extracted["vendor"], "", modelTitle)
+	case "recruiting":
+		return labeledTitle(lang, "recruiting", firstNonEmpty(extracted["customer"], extracted["vendor"]), "", modelTitle)
+	case "tax":
+		return firstNonEmpty(cleanTitle(modelTitle), labelFor(lang, "tax"))
 	default:
 		return firstNonEmpty(cleanTitle(modelTitle), labelFor(lang, "document"))
 	}
@@ -42,6 +48,11 @@ func titleFromFilename(path string) string {
 func isGenericTitle(title string) bool {
 	switch strings.ToLower(strings.TrimSpace(title)) {
 	case "", "dokument", "document", "documento", "other", "unbekannt", "unknown",
+		"invoice", "rechnung", "receipt", "beleg", "contract", "vertrag",
+		"letter", "brief", "email", "e-mail",
+		"bank", "kontoauszug", "bank statement",
+		"recruiting", "bewerbung", "lebenslauf", "cv",
+		"tax", "steuer", "steuern",
 		"документ", "文書", "文档", "문서", "दस्तावेज़", "कागजात":
 		return true
 	default:
@@ -164,6 +175,30 @@ var titleLabels = map[string]map[string]string{
 		"zh": "证件", "ja": "身分証", "ko": "신분증", "hi": "पहचान पत्र", "ne": "परिचय पत्र",
 		"el": "Ταυτότητα", "tr": "Kimlik belgesi", "uk": "Посвідчення", "ro": "Act de identitate",
 		"sv": "ID-handling", "ar": "وثيقة هوية",
+	},
+	"bank": {
+		"de": "Kontoauszug", "en": "Bank statement", "es": "Extracto bancario", "pt": "Extrato bancário",
+		"fr": "Relevé bancaire", "it": "Estratto conto", "nl": "Rekeningafschrift", "da": "Kontoudtog",
+		"pl": "Wyciąg bankowy", "ru": "Выписка", "cs": "Výpis z účtu", "hu": "Bankkivonat",
+		"zh": "银行对账单", "ja": "取引明細書", "ko": "은행명세서", "hi": "बैंक स्टेटमेंट", "ne": "बैंक स्टेटमेन्ट",
+		"el": "Τραπεζικό αντίγραφο", "tr": "Hesap özeti", "uk": "Виписка", "ro": "Extras de cont",
+		"sv": "Kontoutdrag", "ar": "كشف حساب",
+	},
+	"recruiting": {
+		"de": "Bewerbung", "en": "Recruiting", "es": "Reclutamiento", "pt": "Recrutamento",
+		"fr": "Recrutement", "it": "Recruiting", "nl": "Werving", "da": "Rekruttering",
+		"pl": "Rekrutacja", "ru": "Рекрутинг", "cs": "Nábor", "hu": "Toborzás",
+		"zh": "招聘", "ja": "採用", "ko": "채용", "hi": "भर्ती", "ne": "भर्ती",
+		"el": "Στελέχωση", "tr": "İşe alım", "uk": "Рекрутинг", "ro": "Recrutare",
+		"sv": "Rekrytering", "ar": "توظيف",
+	},
+	"tax": {
+		"de": "Steuer", "en": "Tax", "es": "Impuesto", "pt": "Imposto",
+		"fr": "Fiscal", "it": "Fiscale", "nl": "Belasting", "da": "Skat",
+		"pl": "Podatek", "ru": "Налог", "cs": "Daně", "hu": "Adó",
+		"zh": "税务", "ja": "税務", "ko": "세금", "hi": "कर", "ne": "कर",
+		"el": "Φορολογία", "tr": "Vergi", "uk": "Податок", "ro": "Fiscal",
+		"sv": "Skatt", "ar": "ضريبة",
 	},
 	"document": {
 		"de": "Dokument", "en": "Document", "es": "Documento", "pt": "Documento", "fr": "Document",

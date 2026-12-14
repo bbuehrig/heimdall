@@ -38,6 +38,22 @@
         <span class="locale-label" data-i18n="language">Language</span>
         <select id="localeSelect" aria-label="Language"></select>
       </label>
+      <div class="analyze-progress" id="analyzeProgress" hidden>
+        <div class="analyze-progress-meta">
+          <span class="analyze-progress-label" id="analyzeProgressLabel"></span>
+        </div>
+        <div
+          class="analyze-progress-track"
+          id="analyzeProgressTrack"
+          role="progressbar"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow="0"
+          aria-labelledby="analyzeProgressLabel"
+        >
+          <div class="analyze-progress-fill" id="analyzeProgressFill"></div>
+        </div>
+      </div>
       <div class="status" id="status">…</div>
       <button id="reload" type="button" class="btn" data-i18n="reload">Refresh</button>
     </div>

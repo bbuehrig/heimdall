@@ -42,38 +42,134 @@ func parseAnalysis(raw string) (*storage.AnalysisResult, error) {
 	}
 
 	extracted := stringifyExtracted(parsed.Extracted)
+	normalizeExtracted(extracted)
 	docType := normalizeDocType(parsed.DocType)
+	conf := parsed.Confidence
+	if conf < 0 {
+		conf = 0
+	}
+	if conf > 1 {
+		conf = 1
+	}
 	return &storage.AnalysisResult{
 		DocType:     docType,
 		Title:       canonicalizeTitle(docType, parsed.Language, parsed.Title, extracted),
-		Summary:     parsed.Summary,
+		Summary:     strings.TrimSpace(parsed.Summary),
 		FullText:    parsed.FullText,
-		Tags:        parsed.Tags,
-		Language:    parsed.Language,
-		Confidence:  parsed.Confidence,
+		Tags:        normalizeTags(parsed.Tags),
+		Language:    normalizeLanguage(parsed.Language),
+		Confidence:  conf,
 		Extracted:   extracted,
 		RawResponse: raw,
 	}, nil
 }
 
+func normalizeTags(tags []string) []string {
+	if len(tags) == 0 {
+		return tags
+	}
+	seen := map[string]bool{}
+	out := make([]string, 0, len(tags))
+	for _, t := range tags {
+		t = strings.TrimSpace(strings.ToLower(t))
+		if t == "" || seen[t] {
+			continue
+		}
+		seen[t] = true
+		out = append(out, t)
+	}
+	return out
+}
+
+func normalizeLanguage(lang string) string {
+	lang = strings.ToLower(strings.TrimSpace(lang))
+	if i := strings.IndexAny(lang, "-_"); i > 0 {
+		lang = lang[:i]
+	}
+	switch lang {
+	case "de", "en", "es", "pt", "fr", "it", "nl", "da", "sv", "pl", "ru", "uk",
+		"cs", "hu", "ro", "tr", "el", "ar", "zh", "ja", "ko", "hi", "ne":
+		return lang
+	case "ger", "deu":
+		return "de"
+	case "eng":
+		return "en"
+	case "gre", "ell":
+		return "el"
+	case "ukr":
+		return "uk"
+	case "swe":
+		return "sv"
+	case "tur":
+		return "tr"
+	case "rum", "ron":
+		return "ro"
+	default:
+		if lang == "" {
+			return "en"
+		}
+		return lang
+	}
+}
+
 func normalizeDocType(t string) string {
-	switch strings.ToLower(strings.TrimSpace(t)) {
-	case "rechnung", "rechnungen", "kaufrechnung", "invoice", "invoices", "faktura", "factura":
+	s := strings.ToLower(strings.TrimSpace(t))
+	s = strings.ReplaceAll(s, "_", " ")
+	s = strings.ReplaceAll(s, "-", " ")
+	switch s {
+	case "rechnung", "rechnungen", "kaufrechnung", "invoice", "invoices",
+		"faktura", "factura", "facture", "fattura", "factuur", "fatura",
+		"τιμολόγιο", "рахунок", "фактура", "فاتورة":
 		return "invoice"
-	case "beleg", "quittung", "kassenbeleg", "receipt", "receipts":
+	case "beleg", "quittung", "kassenbeleg", "kassenbon", "receipt", "receipts",
+		"recibo", "reçu", "ricevuta", "kvittering", "kvitto", "paragon",
+		"chitanță", "chitanta", "απόδειξη", "إيصال":
 		return "receipt"
-	case "vertrag", "contract", "contracts":
+	case "vertrag", "contract", "contracts", "contrat", "contratto",
+		"σύμβαση", "sözleşme", "договір", "عقد":
 		return "contract"
-	case "brief", "anschreiben", "letter", "letters":
+	case "brief", "anschreiben", "letter", "letters", "lettre", "lettera",
+		"επιστολή", "mektup", "лист", "رسالة":
 		return "letter"
-	case "email", "mail", "e-mail", "e_mail":
+	case "email", "mail", "e mail", "e-mail", "correo", "courriel":
 		return "email"
-	case "ausweis", "id", "identity", "personalausweis":
+	case "ausweis", "id", "identity", "personalausweis", "passport",
+		"reisepass", "id document", "kimlik", "ταυτότητα", "هوية":
 		return "id"
-	case "other", "sonstiges", "unbekannt", "unknown", "":
+	case "bank", "bank statement", "bankstatement", "bank_statement", "account statement",
+		"kontoauszug", "kontoauszüge", "saldenmitteilung", "statement of account":
+		return "bank"
+	case "recruiting", "recruitment", "bewerbung", "bewerbungsunterlagen",
+		"lebenslauf", "curriculum vitae", "cv", "kandidatendeckblatt", "deckblatt":
+		return "recruiting"
+	case "tax", "taxes", "steuer", "steuern", "steuerbescheid", "steuererklaerung",
+		"steuererklärung", "finanzamt", "umsatzsteuer", "einkommensteuer", "gewerbesteuer":
+		return "tax"
+	case "other", "sonstiges", "unbekannt", "unknown", "misc", "autre", "":
 		return "other"
 	default:
-		return "other"
+		// Fuzzy: contain common stems.
+		switch {
+		case strings.Contains(s, "invoice"), strings.Contains(s, "rechnung"),
+			strings.Contains(s, "faktura"), strings.Contains(s, "factura"):
+			return "invoice"
+		case strings.Contains(s, "receipt"), strings.Contains(s, "quittung"),
+			strings.Contains(s, "beleg"):
+			return "receipt"
+		case strings.Contains(s, "contract"), strings.Contains(s, "vertrag"):
+			return "contract"
+		case strings.Contains(s, "bank statement"), strings.Contains(s, "kontoauszug"),
+			strings.Contains(s, "account statement"):
+			return "bank"
+		case strings.Contains(s, "recruit"), strings.Contains(s, "lebenslauf"),
+			strings.Contains(s, "bewerbung"), strings.Contains(s, "kandidat"):
+			return "recruiting"
+		case strings.Contains(s, "steuer"), strings.Contains(s, "finanzamt"),
+			strings.Contains(s, "tax"):
+			return "tax"
+		default:
+			return "other"
+		}
 	}
 }
 

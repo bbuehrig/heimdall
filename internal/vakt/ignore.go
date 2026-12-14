@@ -25,6 +25,14 @@ func shouldIgnore(relPath string, patterns []string) bool {
 		if p == storage.MetaDirName && (relPath == p || strings.HasPrefix(relPath, p+"/")) {
 			return true
 		}
+		// **/dir/** → ignore any path containing /dir/
+		if strings.HasPrefix(p, "**/") && strings.HasSuffix(p, "/**") {
+			seg := strings.TrimSuffix(strings.TrimPrefix(p, "**/"), "/**")
+			if seg != "" && (strings.Contains(relPath, "/"+seg+"/") || strings.HasPrefix(relPath, seg+"/") || relPath == seg) {
+				return true
+			}
+			continue
+		}
 		if matched, _ := filepath.Match(p, base); matched {
 			return true
 		}

@@ -26,6 +26,10 @@ type APIDeps struct {
 	GetDocument           func(id string) (any, error)
 	ListVersions          func(id string) (any, error)
 	AnalyzeDocument       func(ctx context.Context, id string) (any, error)
+	// EnrichDocument re-applies HUGINN heuristics without an LLM call.
+	EnrichDocument func(id string) (any, error)
+	// EnrichAllDocuments batch-reapplies heuristics across the store.
+	EnrichAllDocuments func() (any, error)
 	OpenDocument          func(id string) (path string, contentType string, err error)
 	// OpenVersion serves an immutable snapshot (1-based version number).
 	OpenVersion func(id string, number int) (path string, contentType string, err error)
@@ -212,7 +216,33 @@ func NewRouter(log *slog.Logger, deps APIDeps) http.Handler {
 
 	r.Post("/api/documents/{id}/analyze", func(w http.ResponseWriter, req *http.Request) {
 		id := chi.URLParam(req, "id")
+		if req.URL.Query().Get("enrich") == "1" || req.URL.Query().Get("mode") == "enrich" {
+			if deps.EnrichDocument == nil {
+				http.Error(w, "enrich not configured", http.StatusNotImplemented)
+				return
+			}
+			res, err := deps.EnrichDocument(id)
+			if err != nil {
+				writeErr(w, err)
+				return
+			}
+			writeJSON(w, http.StatusOK, res)
+			return
+		}
 		res, err := deps.AnalyzeDocument(req.Context(), id)
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, res)
+	})
+
+	r.Post("/api/huginn/reenrich", func(w http.ResponseWriter, req *http.Request) {
+		if deps.EnrichAllDocuments == nil {
+			http.Error(w, "enrich not configured", http.StatusNotImplemented)
+			return
+		}
+		res, err := deps.EnrichAllDocuments()
 		if err != nil {
 			writeErr(w, err)
 			return

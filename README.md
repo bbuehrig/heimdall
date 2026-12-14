@@ -82,7 +82,7 @@ Search tokens are AND-combined. Wildcards: `Mega*` (prefix, FTS), `*suche` / `a?
 - MUNINN search uses embedded SQLite FTS5 via pure-Go `modernc.org/sqlite` (no CGO); WAL + incremental sync
 - Optional: [Ollama](https://ollama.com) for HUGINN analysis
 - Optional: Poppler (`pdftotext`, `pdftoppm`) for PDF text/render
-- Optional: Tesseract (`deu+eng`) for scanned PDF OCR
+- Optional: Tesseract (+ language packs; see HUGINN section) for scanned PDF OCR
 - Optional: `antiword` / `catdoc` / `xls2csv` / `catppt` or LibreOffice for legacy Office binaries
 - Optional: [Dagger](https://dagger.io) CLI for reproducible builds/CI
 - Optional: Docker / Docker Compose for container runs
@@ -213,12 +213,34 @@ The Docker image already includes Poppler (`pdftotext` + `pdftoppm`).
 HUGINN PDF pipeline:
 
 1. **Digital PDFs** — extract text with `pdftotext` (fast, accurate)
-2. **Scans** — render with `pdftoppm -scale-to 2200`, then **Tesseract OCR** (`deu+eng` when installed)
-3. **Fallback** — if Tesseract is missing, page-by-page vision OCR, then LLM classification
+2. **Scans** — render with `pdftoppm -scale-to 1800`, then **Tesseract OCR**
+3. **Fallback** — if Tesseract is missing/weak, page-by-page vision OCR, then LLM classification
+4. **Classify** — text model JSON; heuristic field fill (IBAN, amounts, …); one retry when confidence is low
 
 ```bash
 brew install tesseract tesseract-lang   # strongly recommended for scanned PDFs
 ```
+
+HUGINN picks up to **six** installed Tesseract packs, preferring `deu` + `eng`, then
+other Latin/European packs, then `ara` / CJK / Indic when present. Check what you have:
+
+```bash
+tesseract --list-langs
+```
+
+Useful extras (Debian/Ubuntu package names vary; Homebrew meta-package
+`tesseract-lang` installs most of these):
+
+| UI / docs | Tesseract code |
+|-----------|----------------|
+| German / English | `deu`, `eng` |
+| French / Dutch / Spanish / Italian / Portuguese | `fra`, `nld`, `spa`, `ita`, `por` |
+| Polish / Russian / Ukrainian / Czech / Hungarian / Romanian | `pol`, `rus`, `ukr`, `ces`, `hun`, `ron` |
+| Danish / Swedish / Turkish / Greek | `dan`, `swe`, `tur`, `ell` |
+| Arabic / Chinese / Japanese / Korean / Hindi / Nepali | `ara`, `chi_sim`, `jpn`, `kor`, `hin`, `nep` |
+
+Mixing many scripts in one OCR pass can slow Tesseract and add noise — install only
+the packs you need. For Arabic- or CJK-heavy folders, keep `deu+eng` plus that script.
 
 Optional LLM OCR polish (fixes `fiir`→`für`, truncated words, etc.):
 
@@ -228,6 +250,13 @@ huginn:
 ```
 
 When enabled, HUGINN runs Tesseract/vision OCR first, then asks the local LLM to correct the text before classification. Digital `pdftotext` results are left unchanged.
+
+After upgrading enrich heuristics, re-apply them without an LLM pass:
+
+```bash
+curl -X POST http://127.0.0.1:8787/api/huginn/reenrich
+python3 scripts/huginn-quality.py   # optional: bench accuracy vs filename hints
+```
 
 ### Other clients later
 
