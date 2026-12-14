@@ -50,7 +50,7 @@ Motifs follow Norse naming: guardian gate (Heimdall), sentinel eye (Vakt), raven
   <img src="muninn-logo.jpg" alt="MUNINN logo" width="260" />
 </p>
 
-Active today for document search (SQLite FTS5). Archive / retention features are planned.
+Active today for document search (SQLite FTS5) and archive (soft-flag + move under `Archiv/`).
 
 ### BIFROST — connect · export · DATEV
 

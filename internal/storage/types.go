@@ -24,6 +24,12 @@ type Document struct {
 	PlainTextSource string `json:"plain_text_source,omitempty"`
 	Analysis        *AnalysisResult `json:"analysis,omitempty"`
 	NeedsAnalyze    bool            `json:"needs_analyze"`
+	// Archived marks a document as shelved (hidden from Activity by default).
+	Archived bool `json:"archived,omitempty"`
+	// ArchivedAt is set when the document enters the archive.
+	ArchivedAt *time.Time `json:"archived_at,omitempty"`
+	// PreArchivePath is the relative working path before a physical archive move.
+	PreArchivePath string `json:"pre_archive_path,omitempty"`
 }
 
 // Version describes an immutable snapshot under .heimdall/versions.

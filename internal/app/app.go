@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -11,6 +12,8 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
+	"sync"
 	"time"
 
 	"heimdall/internal/core"
@@ -23,15 +26,16 @@ import (
 
 // App wires Heimdall core modules.
 type App struct {
-	cfg      core.Config
-	log      *slog.Logger
-	store    *storage.Store
-	vakt     *vakt.Watcher
-	huginn   *huginn.Analyzer
-	muninn   *muninn.Service
-	server   *http.Server
-	staticFS fs.FS
-	docsFS   fs.FS
+	cfg        core.Config
+	log        *slog.Logger
+	store      *storage.Store
+	vakt       *vakt.Watcher
+	huginn     *huginn.Analyzer
+	muninn     *muninn.Service
+	server     *http.Server
+	staticFS   fs.FS
+	docsFS     fs.FS
+	settingsMu sync.RWMutex // guards Muninn archive settings mutated via UI
 }
 
 func New(cfg core.Config, log *slog.Logger, staticFS, docsFS fs.FS) (*App, error) {
@@ -57,6 +61,7 @@ func New(cfg core.Config, log *slog.Logger, staticFS, docsFS fs.FS) (*App, error
 	if err != nil {
 		return nil, err
 	}
+	store.SetArchiveDir(cfg.Muninn.ArchiveDir)
 
 	watchCfg := cfg.Watch
 	// When paths are relative, watcher roots are joined with store root in vakt.
@@ -97,6 +102,7 @@ func New(cfg core.Config, log *slog.Logger, staticFS, docsFS fs.FS) (*App, error
 		docsFS:   docsFS,
 	}
 	analyzer.OnDocumentSaved = search.OnDocumentUpdated
+	a.loadArchiveSettingsOverride()
 	return a, nil
 }
 
@@ -118,8 +124,15 @@ func (a *App) Run(ctx context.Context) error {
 	a.muninn.ConsumeVakt(ctx, muninnEvents)
 
 	router := core.NewRouter(a.log, core.APIDeps{
-		ListDocuments: func() (any, error) {
-			return a.store.List()
+		ListDocuments: func(archived string) (any, error) {
+			switch strings.ToLower(strings.TrimSpace(archived)) {
+			case "1", "true", "yes", "only":
+				return a.store.ListArchived()
+			case "all":
+				return a.store.List()
+			default:
+				return a.store.ListActive()
+			}
 		},
 		SearchDocuments: func(q, pathPrefix string) (any, error) {
 			return a.muninn.Search(q, muninn.Options{PathPrefix: pathPrefix})
@@ -264,9 +277,50 @@ func (a *App) Run(ctx context.Context) error {
 			}
 			return a.muninn.Delete(id)
 		},
+		ArchiveDocument: func(id string) (any, error) {
+			doc, err := a.store.Archive(id)
+			if err != nil {
+				return nil, err
+			}
+			if a.muninn != nil && doc != nil {
+				_ = a.muninn.Upsert(doc)
+			}
+			return doc, nil
+		},
+		UnarchiveDocument: func(id string) (any, error) {
+			doc, err := a.store.Unarchive(id)
+			if err != nil {
+				return nil, err
+			}
+			if a.muninn != nil && doc != nil {
+				_ = a.muninn.Upsert(doc)
+			}
+			return doc, nil
+		},
+		PreviewArchiveRules: func() (any, error) {
+			return a.muninn.PreviewArchiveRules(a.snapshotArchiveRules())
+		},
+		ApplyArchiveRules: func() (any, error) {
+			return a.muninn.ApplyArchiveRules(a.snapshotArchiveRules())
+		},
+		GetArchiveSettings: func() (any, error) {
+			return a.GetArchiveSettings(), nil
+		},
+		SaveArchiveSettings: func(body any) (any, error) {
+			raw, err := json.Marshal(body)
+			if err != nil {
+				return nil, err
+			}
+			var dto ArchiveSettingsDTO
+			if err := json.Unmarshal(raw, &dto); err != nil {
+				return nil, err
+			}
+			return a.SaveArchiveSettings(dto)
+		},
 		HealthExtra: func() map[string]any {
 			indexed, _ := a.muninn.Count()
 			active, pending, done, total := a.huginn.Stats()
+			s := a.GetArchiveSettings()
 			return map[string]any{
 				"data_dir": a.cfg.DataDir,
 				"watch":    a.store.Root(),
@@ -283,8 +337,11 @@ func (a *App) Run(ctx context.Context) error {
 					"total":        total,
 				},
 				"muninn": map[string]any{
-					"indexed": indexed,
-					"path":    a.muninn.Path(),
+					"indexed":             indexed,
+					"path":                a.muninn.Path(),
+					"archive_dir":         s.ArchiveDir,
+					"auto_archive":        s.AutoArchive,
+					"archive_rules_count": len(s.ArchiveRules),
 				},
 			}
 		},
@@ -297,6 +354,8 @@ func (a *App) Run(ctx context.Context) error {
 		Handler:           router,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
+
+	go a.runAutoArchive(ctx)
 
 	errCh := make(chan error, 1)
 	go func() {
@@ -320,6 +379,35 @@ func (a *App) Run(ctx context.Context) error {
 		return nil
 	case err := <-errCh:
 		return err
+	}
+}
+
+func (a *App) runAutoArchive(ctx context.Context) {
+	// Poll settings so UI toggles take effect without restart.
+	timer := time.NewTimer(2 * time.Minute)
+	defer timer.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-timer.C:
+			enabled, every := a.snapshotAutoArchive()
+			rules := a.snapshotArchiveRules()
+			if !enabled || len(rules) == 0 {
+				timer.Reset(time.Minute)
+				continue
+			}
+			if every <= 0 {
+				every = 24 * time.Hour
+			}
+			res, err := a.muninn.ApplyArchiveRules(rules)
+			if err != nil {
+				a.log.Warn("auto-archive failed", "err", err)
+			} else if res.Archived > 0 || res.Matched > 0 {
+				a.log.Info("auto-archive", "matched", res.Matched, "archived", res.Archived, "errors", len(res.Errors))
+			}
+			timer.Reset(every)
+		}
 	}
 }
 

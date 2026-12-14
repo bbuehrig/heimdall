@@ -30,7 +30,7 @@ Keep CHANGELOG, README, and both guides updated together when behaviour changes.
 | **Heimdall** | Core, HTTP API, embedded web UI |
 | **VAKT** | Directory watch, ingest, content-hash versioning |
 | **HUGINN** | OCR, classification, tagging, stable titles (via Ollama) |
-| **MUNINN** | Full-text search index (SQLite FTS5); archive planned |
+| **MUNINN** | Full-text search index (SQLite FTS5) + document archive (soft-flag + move to `Archiv/`) |
 | **BIFROST** | DATEV & integrations (planned) |
 | **SKALD** | Outbound invoicing: PDF, XRechnung / ZUGFeRD (planned) |
 
@@ -78,7 +78,8 @@ to the browser locale (`fr-BE`/`nl-BE` → French/Dutch).
 | **Ordner → Inhalt** (default) | Browse one folder at a time; breadcrumbs + `..` match on-disk paths; last folder/view restored after reload |
 | **Ordner → Spalten** | Miller columns along the path (context without a full tree) |
 | **Aktivität** | Chronological document stream (newest first) |
-| **Suche** | Always-visible header search (MUNINN FTS5); optional folder scope from Ordner view; type chips toggle English `type:` filters |
+| **Archiv** | Shelved documents; archive moves the file under `Archiv/`; rules by age+type (`muninn.archive_rules`, optional auto) |
+| **Suche** | Always-visible header search (MUNINN FTS5); optional folder scope from Ordner view; type chips toggle English `type:` filters; `archived:yes` for archived hits |
 | Search loading | Spinner + status text while the query is in flight |
 | Type badges | Localized labels in the UI language; English `doc_type` key on hover / in the info drawer |
 | Row click / Mit App öffnen | In-place editor (`POST …/launch`: macOS Word/Excel/LibreOffice, else Finder; Linux LibreOffice/xdg-open; Windows start). Office→Pages/Numbers alone is refused with a warning |
@@ -298,8 +299,8 @@ Analysis / search text today:
 - `GET /api/health` — includes `huginn.active`, `pending`, `done`, `total` for the analysis progress bar
 - `GET /api/docs` — list embedded user guides
 - `GET /api/docs/{lang}` — guide markdown (`en` / `de`)
-- `GET /api/documents`
-- `GET /api/search?q=…&path_prefix=…` — MUNINN FTS5 search (AND tokens; wildcards; `type:` / `tag:` / `path:` filters; optional folder scope)
+- `GET /api/documents?archived=0|1|all` — default active only; `1` = archive; `all` = both
+- `GET /api/search?q=…&path_prefix=…` — MUNINN FTS5 (AND; wildcards; `type:` / `tag:` / `path:` / `archived:yes|all`; folder scope)
 - `GET /api/search/stream?q=…&path_prefix=…` — NDJSON stream of the same search (partial chunks, then `phase=done`)
 - `GET /api/documents/{id}`
 - `GET /api/documents/{id}/versions`
@@ -310,6 +311,12 @@ Analysis / search text today:
 - `POST /api/documents/{id}/launch` — open working file with host default app (Word, Preview, Excel, …)
 - `POST /api/documents/{id}/reveal` — select working file in Finder / Explorer / file manager (host desktop)
 - `POST /api/documents/{id}/analyze` — optional `?enrich=1` for heuristics only
+- `POST /api/documents/{id}/archive` — soft-flag + move under `muninn.archive_dir` (default `Archiv/`)
+- `POST /api/documents/{id}/unarchive` — restore path and clear archive flag
+- `GET /api/muninn/archive-rules/preview` — dry-run age/type rules from config
+- `POST /api/muninn/archive-rules/apply` — archive all rule matches
+- `GET /api/settings/archive` — effective archive admin settings
+- `PUT /api/settings/archive` — save rules/auto-archive to `.heimdall/archive_settings.json`
 - `POST /api/huginn/reenrich` — re-apply enrich rules to all documents (no LLM)
 - `DELETE /api/documents/{id}`
 

@@ -15,8 +15,14 @@ type searchToken struct {
 }
 
 func parseSearchTokens(q string) []searchToken {
+	tokens, _ := parseSearchTokensArchived(q)
+	return tokens
+}
+
+func parseSearchTokensArchived(q string) ([]searchToken, ArchivedMode) {
 	parts := strings.Fields(q)
 	out := make([]searchToken, 0, len(parts))
+	mode := ArchivedExclude
 	for _, p := range parts {
 		raw := strings.TrimSpace(p)
 		if raw == "" {
@@ -33,6 +39,9 @@ func parseSearchTokens(q string) []searchToken {
 					tok.field = field
 					tok.value = foldKeepWildcards(val)
 				}
+			case "archived":
+				mode = parseArchivedToken(val)
+				continue
 			}
 		}
 		if tok.value == "" || tok.value == "*" || tok.value == "?" {
@@ -40,7 +49,18 @@ func parseSearchTokens(q string) []searchToken {
 		}
 		out = append(out, tok)
 	}
-	return out
+	return out, mode
+}
+
+func parseArchivedToken(val string) ArchivedMode {
+	switch strings.ToLower(strings.TrimSpace(val)) {
+	case "1", "yes", "true", "only":
+		return ArchivedOnly
+	case "all", "any", "include":
+		return ArchivedInclude
+	default:
+		return ArchivedExclude
+	}
 }
 
 func hasWildcard(v string) bool {

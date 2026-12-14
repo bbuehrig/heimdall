@@ -21,7 +21,11 @@ func (s *Service) StreamSearch(ctx context.Context, q string, opts Options, emit
 		base.Phase = "done"
 		return emit(base)
 	}
-	tokens := parseSearchTokens(q)
+	tokens, tokenMode := parseSearchTokensArchived(q)
+	archMode := opts.Archived
+	if tokenMode != ArchivedExclude {
+		archMode = tokenMode
+	}
 	if len(tokens) == 0 {
 		base.Phase = "done"
 		return emit(base)
@@ -81,6 +85,9 @@ func (s *Service) StreamSearch(ctx context.Context, q string, opts Options, emit
 			}
 			doc, err := s.store.Get(r.id)
 			if err != nil || doc == nil {
+				continue
+			}
+			if !matchArchived(doc.Archived, archMode) {
 				continue
 			}
 			seen[r.id] = struct{}{}

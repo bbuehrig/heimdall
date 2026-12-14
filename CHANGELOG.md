@@ -4,6 +4,25 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versioning follows [Semantic Versioning](https://semver.org/).
 Current version: see `internal/version/version.go`.
 
+### 0.2.0 – MUNINN Archive
+
+- **MUNINN Archive**
+  - Soft-flag `archived` on the document sidecar; Activity and Folders show
+    **active docs only**; archived docs appear solely in the **Archive** view.
+  - Physical move under `muninn.archive_dir` (default `Archiv/`); unarchive
+    restores `pre_archive_path`. Versions stay in `.heimdall/versions`.
+  - API: `POST /api/documents/{id}/archive` · `…/unarchive`; list filter
+    `?archived=0|1|all`; search token `archived:yes|all`.
+  - UI: **Archive** view, drawer Archive/Restore, archived badge.
+  - **Archive rules** (age + type): `muninn.archive_rules` / Settings UI;
+    age from extracted date else `created_at`. Preview/apply API + Archive
+    buttons; optional `auto_archive` timer (`auto_archive_every`, default 24h).
+  - **Settings** drawer edits rules / auto-archive / folder; persisted to
+    `.heimdall/archive_settings.json` (`GET`/`PUT /api/settings/archive`).
+  - Type filter chips under search use a fixed **5×2 grid** (smaller labels).
+- **Documentation**
+  - EN/DE handbooks, README, and `config.example.yaml` cover archive + settings.
+
 ### 0.1.1 – HUGINN hardening, richer types, analysis progress
 
 - **HUGINN hardening**

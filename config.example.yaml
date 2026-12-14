@@ -41,5 +41,22 @@ huginn:
   # Optional: LLM cleans Tesseract/vision OCR before classification (slower, better text)
   correct_ocr: false
 
+muninn:
+  # Relative folder under the watch root for physically archived files.
+  # Soft-flag always; files are moved here on archive (and back on unarchive).
+  archive_dir: Archiv
+  # When true, apply archive_rules on a timer (default every 24h).
+  auto_archive: false
+  auto_archive_every: 24h
+  # Age uses extracted document date, else created_at. Empty doc_types = any type.
+  # older_than: Go durations plus Nd / Nw / Ny (e.g. 365d, 10y).
+  archive_rules: []
+  # archive_rules:
+  #   - doc_types: [receipt]
+  #     older_than: 365d
+  #   - doc_types: [invoice, tax]
+  #     older_than: 10y
+  #   - older_than: 5y   # any remaining type
+
 log:
   level: info

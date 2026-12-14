@@ -56,6 +56,7 @@
         </div>
       </div>
       <div class="status" id="status">…</div>
+      <button id="settingsBtn" type="button" class="btn" data-i18n="settings" data-i18n-title="settingsTitle" title="Settings">Settings</button>
       <button id="helpBtn" type="button" class="btn" data-i18n="help" data-i18n-title="helpTitle" title="Help">Help</button>
       <button id="reload" type="button" class="btn" data-i18n="reload">Refresh</button>
     </div>
@@ -70,6 +71,7 @@
       <nav class="view-nav" data-i18n-aria="viewsNav" aria-label="Views">
         <button type="button" class="nav-btn" data-view="stream" aria-pressed="false" data-i18n="viewActivity">Activity</button>
         <button type="button" class="nav-btn is-active" data-view="folders" aria-pressed="true" data-i18n="viewFolders">Folders</button>
+        <button type="button" class="nav-btn" data-view="archive" aria-pressed="false" data-i18n="viewArchive">Archive</button>
       </nav>
     </section>
 
@@ -78,6 +80,15 @@
       <div class="folder-mode-nav" data-i18n-aria="folderModeNav" aria-label="Folder layout">
         <button type="button" class="nav-btn is-active" data-folder-mode="browse" aria-pressed="true" data-i18n="folderBrowse">Contents</button>
         <button type="button" class="nav-btn" data-folder-mode="columns" aria-pressed="false" data-i18n="folderColumns" data-i18n-title="folderColumnsTitle">Columns</button>
+      </div>
+    </section>
+
+    <section class="archive-chrome" id="archiveChrome" hidden>
+      <p class="archive-rules-hint" data-i18n="archiveRulesHint">Rules from config (age + type). Preview first, then apply.</p>
+      <div class="archive-rules-actions">
+        <button type="button" class="btn" id="archiveRulesPreviewBtn" data-i18n="archiveRulesPreview">Preview rules</button>
+        <button type="button" class="btn" id="archiveRulesApplyBtn" data-i18n="archiveRulesApply">Apply rules</button>
+        <span class="archive-rules-status" id="archiveRulesStatus" aria-live="polite"></span>
       </div>
     </section>
 

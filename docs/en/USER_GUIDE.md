@@ -12,6 +12,7 @@ German handbook: [`../de/BENUTZERHANDBUCH.md`](../de/BENUTZERHANDBUCH.md).
 
 - Browse documents as a **timeline** or by **folder** (as on disk)
 - **Search** titles, tags, paths, and full text
+- **Archive** documents you are done with (file moves under `Archiv/`, hidden from Activity)
 - **Open** a file in your usual app (Word, Preview, Excel, …)
 - **Reveal** it in Finder / Explorer
 - See **AI results**: type, title, tags, extracted fields, OCR text
@@ -43,11 +44,17 @@ Status text next to the buttons shows that Heimdall is online and which AI model
 
 ### Folders (default)
 
-Browse one folder at a time, with breadcrumbs and parent (`..`) like a file manager. This is the starting view for new sessions.
+Browse one folder at a time, with breadcrumbs and parent (`..`) like a file manager. This is the starting view for new sessions. **Archived documents are not listed here** — use the Archive view.
 
 ### Activity
 
-Newest documents first. Good for “what just arrived?” and for catching up after a batch of new files.
+Newest documents first. Good for “what just arrived?” and for catching up after a batch of new files. Archived documents are hidden here.
+
+### Archive
+
+Shelved documents. Use **Archive** in the document drawer to move a file under `Archiv/` (config: `muninn.archive_dir`) and remove it from Activity. **Restore from archive** moves it back. Search from this view includes `archived:yes` automatically.
+
+**Rules (age + type):** open **Settings** in the header to edit rules (types + `older_than` like `365d` / `10y`), auto-apply, and the archive folder. Changes are stored under `.heimdall/archive_settings.json` and override YAML. Age uses the extracted document date when present, otherwise the ingest date. In the Archive view use **Preview rules** / **Apply rules**.
 
 - **Contents** — list of the current folder only  
 - **Columns** — path as Miller columns (context without a full tree)
@@ -120,6 +127,7 @@ The search field is always in the header.
   - `type:tax` — document type (**values are always English**: `tax`, `invoice`, … — not localized)  
   - `tag:steuer` — tag (free-form; often in the document language)  
   - `path:rechnungen` — path fragment  
+  - `archived:yes` — only archived documents (`archived:all` = both)  
 - Below the search field: **type chips** (localized labels). Click toggles `type:…` using the English key.
 - Umlauts are folded (`ä` ↔ `ae`).
 

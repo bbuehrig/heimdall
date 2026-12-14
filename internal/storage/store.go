@@ -27,8 +27,9 @@ const (
 
 // Store manages document sidecars and version snapshots on a watched root.
 type Store struct {
-	root string
-	mu   sync.RWMutex
+	root       string
+	archiveDir string // relative folder for physical archive moves, e.g. "Archiv"
+	mu         sync.RWMutex
 }
 
 func New(root string) (*Store, error) {
@@ -36,11 +37,26 @@ func New(root string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Store{root: abs}
+	s := &Store{root: abs, archiveDir: "Archiv"}
 	if err := s.ensureLayout(); err != nil {
 		return nil, err
 	}
 	return s, nil
+}
+
+// SetArchiveDir sets the relative archive folder under the store root (e.g. "Archiv").
+// Empty disables physical moves (soft-flag only).
+func (s *Store) SetArchiveDir(rel string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.archiveDir = strings.Trim(strings.ReplaceAll(rel, "\\", "/"), "/")
+}
+
+// ArchiveDir returns the configured relative archive folder.
+func (s *Store) ArchiveDir() string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.archiveDir
 }
 
 func (s *Store) Root() string { return s.root }
@@ -183,6 +199,36 @@ func (s *Store) List() ([]Document, error) {
 	return docs, nil
 }
 
+// ListActive returns non-archived documents (default Activity/Folders corpus).
+func (s *Store) ListActive() ([]Document, error) {
+	docs, err := s.List()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Document, 0, len(docs))
+	for _, d := range docs {
+		if !d.Archived {
+			out = append(out, d)
+		}
+	}
+	return out, nil
+}
+
+// ListArchived returns archived documents.
+func (s *Store) ListArchived() ([]Document, error) {
+	docs, err := s.List()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Document, 0)
+	for _, d := range docs {
+		if d.Archived {
+			out = append(out, d)
+		}
+	}
+	return out, nil
+}
+
 func (s *Store) listUnlocked() ([]Document, error) {
 	dir := filepath.Join(s.MetaRoot(), DocsDirName)
 	entries, err := os.ReadDir(dir)
@@ -265,6 +311,18 @@ func (s *Store) IngestFile(absPath string) (*Document, bool, error) {
 		doc = existing
 		changed = true
 		needExtract = true
+	} else if rebound := s.findByHashUnlocked(hash); rebound != nil {
+		// File was moved (e.g. archive/unarchive); rebind path instead of duplicating.
+		rebound.RelativePath = rel
+		rebound.FileName = filepath.Base(absPath)
+		rebound.SizeBytes = size
+		rebound.UpdatedAt = now
+		if err := s.saveUnlocked(rebound); err != nil {
+			s.mu.Unlock()
+			return nil, false, err
+		}
+		s.mu.Unlock()
+		return rebound, false, nil
 	} else {
 		doc = &Document{
 			ID:           uuid.NewString(),
@@ -350,6 +408,118 @@ func (s *Store) findByRelUnlocked(rel string) (*Document, error) {
 		}
 	}
 	return nil, nil
+}
+
+func (s *Store) findByHashUnlocked(hash string) *Document {
+	if hash == "" {
+		return nil
+	}
+	docs, err := s.listUnlocked()
+	if err != nil {
+		return nil
+	}
+	for i := range docs {
+		if docs[i].CurrentHash == hash {
+			d := docs[i]
+			return &d
+		}
+	}
+	return nil
+}
+
+// Archive soft-flags the document and moves the working file under archiveDir
+// (when configured). Versions stay in .heimdall/versions.
+func (s *Store) Archive(id string) (*Document, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	doc, err := s.readDocUnlocked(id)
+	if err != nil {
+		return nil, err
+	}
+	if doc == nil {
+		return nil, fmt.Errorf("document not found")
+	}
+	if doc.Archived {
+		return doc, nil
+	}
+
+	now := time.Now().UTC()
+	oldRel := doc.RelativePath
+	newRel := oldRel
+	archRoot := s.archiveDir
+
+	if archRoot != "" && !pathUnderPrefix(oldRel, archRoot) {
+		newRel = archRoot + "/" + strings.TrimPrefix(oldRel, "/")
+		oldAbs := s.AbsPath(oldRel)
+		newAbs := s.AbsPath(newRel)
+		if err := os.MkdirAll(filepath.Dir(newAbs), 0o755); err != nil {
+			return nil, fmt.Errorf("archive mkdir: %w", err)
+		}
+		if err := os.Rename(oldAbs, newAbs); err != nil {
+			return nil, fmt.Errorf("archive move: %w", err)
+		}
+		doc.PreArchivePath = oldRel
+		doc.RelativePath = newRel
+		doc.FileName = filepath.Base(newRel)
+	}
+
+	doc.Archived = true
+	doc.ArchivedAt = &now
+	doc.UpdatedAt = now
+	if err := s.saveUnlocked(doc); err != nil {
+		return nil, err
+	}
+	return doc, nil
+}
+
+// Unarchive clears the archive flag and moves the file back to PreArchivePath
+// when a prior move was recorded.
+func (s *Store) Unarchive(id string) (*Document, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	doc, err := s.readDocUnlocked(id)
+	if err != nil {
+		return nil, err
+	}
+	if doc == nil {
+		return nil, fmt.Errorf("document not found")
+	}
+	if !doc.Archived {
+		return doc, nil
+	}
+
+	now := time.Now().UTC()
+	if doc.PreArchivePath != "" && doc.PreArchivePath != doc.RelativePath {
+		oldAbs := s.AbsPath(doc.RelativePath)
+		newAbs := s.AbsPath(doc.PreArchivePath)
+		if err := os.MkdirAll(filepath.Dir(newAbs), 0o755); err != nil {
+			return nil, fmt.Errorf("unarchive mkdir: %w", err)
+		}
+		if err := os.Rename(oldAbs, newAbs); err != nil {
+			return nil, fmt.Errorf("unarchive move: %w", err)
+		}
+		doc.RelativePath = doc.PreArchivePath
+		doc.FileName = filepath.Base(doc.RelativePath)
+	}
+	doc.Archived = false
+	doc.ArchivedAt = nil
+	doc.PreArchivePath = ""
+	doc.UpdatedAt = now
+	if err := s.saveUnlocked(doc); err != nil {
+		return nil, err
+	}
+	return doc, nil
+}
+
+func pathUnderPrefix(rel, prefix string) bool {
+	rel = filepath.ToSlash(rel)
+	prefix = strings.Trim(filepath.ToSlash(prefix), "/")
+	if prefix == "" {
+		return false
+	}
+	return rel == prefix || strings.HasPrefix(rel, prefix+"/")
 }
 
 func (s *Store) snapshotUnlocked(doc *Document, absPath, hash string, size int64, at time.Time) error {

@@ -352,6 +352,131 @@ async function openHelp(lang) {
   }
 }
 
+function renderArchiveRuleRow(rule = {}, index = 0) {
+  const types = Array.isArray(rule.doc_types) ? rule.doc_types.join(", ") : "";
+  const age = rule.older_than || "";
+  return `
+    <div class="settings-rule" data-rule-index="${index}">
+      <label>
+        <span>${escapeHtml(t("settingsRuleTypes"))}</span>
+        <input type="text" class="settings-rule-types" value="${escapeHtml(types)}" placeholder="${escapeHtml(t("settingsDocTypesHint"))}" />
+      </label>
+      <label>
+        <span>${escapeHtml(t("settingsRuleAge"))}</span>
+        <input type="text" class="settings-rule-age" value="${escapeHtml(age)}" placeholder="365d" />
+      </label>
+      <button type="button" class="btn settings-rule-remove" data-i18n-fallback="${escapeHtml(t("settingsRemoveRule"))}">${escapeHtml(t("settingsRemoveRule"))}</button>
+    </div>`;
+}
+
+async function openSettings() {
+  drawerTitle.textContent = t("settingsTitle");
+  drawerBody.innerHTML = `<p class="empty">${escapeHtml(t("loading"))}</p>`;
+  openDrawer({ help: false });
+  try {
+    const s = await fetchJSON("/api/settings/archive");
+    const rules = Array.isArray(s.archive_rules) ? s.archive_rules : [];
+    drawerBody.innerHTML = `
+      <section class="settings-panel">
+        <h3>${escapeHtml(t("settingsArchiveHeading"))}</h3>
+        <p class="meta">${escapeHtml(t("settingsArchiveIntro"))}</p>
+        <label class="settings-check">
+          <input type="checkbox" id="settingsAutoArchive" ${s.auto_archive ? "checked" : ""} />
+          <span>${escapeHtml(t("settingsAutoArchive"))}</span>
+        </label>
+        <label class="settings-field">
+          <span>${escapeHtml(t("settingsAutoEvery"))}</span>
+          <input type="text" id="settingsAutoEvery" value="${escapeHtml(s.auto_archive_every || "24h")}" />
+        </label>
+        <label class="settings-field">
+          <span>${escapeHtml(t("settingsArchiveDir"))}</span>
+          <input type="text" id="settingsArchiveDir" value="${escapeHtml(s.archive_dir || "Archiv")}" />
+        </label>
+        <h4>${escapeHtml(t("settingsRules"))}</h4>
+        <div id="settingsRulesList">${rules.map((r, i) => renderArchiveRuleRow(r, i)).join("") || renderArchiveRuleRow({}, 0)}</div>
+        <div class="drawer-actions settings-actions">
+          <button type="button" class="btn" id="settingsAddRuleBtn">${escapeHtml(t("settingsAddRule"))}</button>
+          <button type="button" class="btn" id="settingsSaveBtn">${escapeHtml(t("settingsSave"))}</button>
+          <span class="archive-rules-status" id="settingsSaveStatus"></span>
+        </div>
+      </section>`;
+    bindSettingsForm();
+  } catch (err) {
+    drawerBody.innerHTML = `<p class="empty">${escapeHtml(err.message)}</p>`;
+  }
+}
+
+function collectArchiveSettingsFromForm() {
+  const rules = [];
+  document.querySelectorAll("#settingsRulesList .settings-rule").forEach((row) => {
+    const typesRaw = row.querySelector(".settings-rule-types")?.value || "";
+    const age = (row.querySelector(".settings-rule-age")?.value || "").trim();
+    if (!age && !typesRaw.trim()) return;
+    const doc_types = typesRaw
+      .split(",")
+      .map((x) => x.trim())
+      .filter(Boolean);
+    rules.push({ doc_types, older_than: age || "365d" });
+  });
+  return {
+    auto_archive: !!document.getElementById("settingsAutoArchive")?.checked,
+    auto_archive_every: document.getElementById("settingsAutoEvery")?.value?.trim() || "24h",
+    archive_dir: document.getElementById("settingsArchiveDir")?.value?.trim() || "Archiv",
+    archive_rules: rules,
+  };
+}
+
+function bindSettingsForm() {
+  document.getElementById("settingsAddRuleBtn")?.addEventListener("click", () => {
+    const list = document.getElementById("settingsRulesList");
+    if (!list) return;
+    const wrap = document.createElement("div");
+    wrap.innerHTML = renderArchiveRuleRow({}, list.children.length);
+    list.appendChild(wrap.firstElementChild);
+    bindSettingsRemoveButtons();
+  });
+  bindSettingsRemoveButtons();
+  document.getElementById("settingsSaveBtn")?.addEventListener("click", async () => {
+    const btn = document.getElementById("settingsSaveBtn");
+    const status = document.getElementById("settingsSaveStatus");
+    const payload = collectArchiveSettingsFromForm();
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = t("settingsSaving");
+    }
+    try {
+      await fetchJSON("/api/settings/archive", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (status) status.textContent = t("settingsSaved");
+    } catch (err) {
+      if (status) status.textContent = err.message || String(err);
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = t("settingsSave");
+      }
+    }
+  });
+}
+
+function bindSettingsRemoveButtons() {
+  document.querySelectorAll(".settings-rule-remove").forEach((btn) => {
+    btn.onclick = () => {
+      const list = document.getElementById("settingsRulesList");
+      const row = btn.closest(".settings-rule");
+      if (!list || !row) return;
+      row.remove();
+      if (!list.children.length) {
+        list.innerHTML = renderArchiveRuleRow({}, 0);
+        bindSettingsRemoveButtons();
+      }
+    };
+  });
+}
+
 function openDocumentFile(id) {
   window.open(`/api/documents/${id}/file`, "_blank", "noopener,noreferrer");
 }
@@ -449,9 +574,12 @@ function loadUIState() {
     if (typeof s.searchQuery === "string") {
       searchQuery = s.searchQuery;
     }
-    const baseView = s.view === "stream" || s.view === "folders" ? s.view : "folders";
+    const baseView =
+      s.view === "stream" || s.view === "folders" || s.view === "archive" ? s.view : "folders";
     previousView =
-      s.previousView === "stream" || s.previousView === "folders" ? s.previousView : baseView;
+      s.previousView === "stream" || s.previousView === "folders" || s.previousView === "archive"
+        ? s.previousView
+        : baseView;
     if (s.resumeSearch && searchQuery.trim()) {
       currentView = "search";
     } else {
@@ -466,6 +594,8 @@ function viewCopyFor(view) {
   switch (view) {
     case "folders":
       return t("copyFolders");
+    case "archive":
+      return t("copyArchive");
     case "search":
       return t("copySearch");
     default:
@@ -567,9 +697,12 @@ function createDocRow(doc, { index = 0, showPath = true, compact = false, matche
   const ext = fileExt(doc.file_name || doc.relative_path);
   const kind = fileKind(ext);
   const typeKey = String(doc.doc_type || "").trim().toLowerCase();
-  const badge = doc.needs_analyze
+  let badge = doc.needs_analyze
     ? `<span class="badge pending">${escapeHtml(t("pending"))}</span>`
     : `<span class="badge" title="${escapeHtml(typeKey || "unknown")}">${escapeHtml(formatDocType(doc.doc_type))}</span>`;
+  if (doc.archived) {
+    badge += ` <span class="badge archived">${escapeHtml(t("badgeArchived"))}</span>`;
+  }
   const matchBits = (matches || [])
     .map((m) => matchLabel(m))
     .filter(Boolean);
@@ -812,6 +945,52 @@ function toggleSearchScope() {
   if (searchQuery.trim()) runSearch(searchQuery, { force: true });
 }
 
+function syncArchiveChrome(visible) {
+  const chrome = document.getElementById("archiveChrome");
+  if (chrome) chrome.hidden = !visible;
+}
+
+async function runArchiveRules({ apply = false } = {}) {
+  const status = document.getElementById("archiveRulesStatus");
+  const previewBtn = document.getElementById("archiveRulesPreviewBtn");
+  const applyBtn = document.getElementById("archiveRulesApplyBtn");
+  if (status) status.textContent = apply ? t("archiveRulesApplying") : t("archiveRulesPreviewing");
+  if (previewBtn) previewBtn.disabled = true;
+  if (applyBtn) applyBtn.disabled = true;
+  try {
+    if (apply) {
+      const preview = await fetchJSON("/api/muninn/archive-rules/preview");
+      const n = preview.matched || 0;
+      if (n === 0) {
+        if (status) status.textContent = t("archiveRulesNone");
+        return;
+      }
+      if (!window.confirm(t("confirmArchiveRules", { n }))) {
+        if (status) status.textContent = "";
+        return;
+      }
+    }
+    const url = apply
+      ? "/api/muninn/archive-rules/apply"
+      : "/api/muninn/archive-rules/preview";
+    const res = await fetchJSON(url, apply ? { method: "POST" } : undefined);
+    const matched = res.matched || 0;
+    const archived = res.archived || 0;
+    if (status) {
+      status.textContent =
+        matched === 0 && archived === 0
+          ? t("archiveRulesNone")
+          : t("archiveRulesResult", { matched, archived });
+    }
+    if (apply) await loadDocuments({ force: true });
+  } catch (err) {
+    if (status) status.textContent = err.message || String(err);
+  } finally {
+    if (previewBtn) previewBtn.disabled = false;
+    if (applyBtn) applyBtn.disabled = false;
+  }
+}
+
 function syncFolderChrome(visible) {
   const chrome = document.getElementById("folderChrome");
   chrome.hidden = !visible;
@@ -867,7 +1046,7 @@ function createFolderEntry(child, { index = 0, selected = false, compact = false
 }
 
 function setView(view) {
-  if (view !== "stream" && view !== "folders" && view !== "search") return;
+  if (view !== "stream" && view !== "folders" && view !== "archive" && view !== "search") return;
   if (view !== "search" && currentView !== "search") {
     previousView = view;
   } else if (view !== "search") {
@@ -879,7 +1058,12 @@ function setView(view) {
     btn.classList.toggle("is-active", active);
     btn.setAttribute("aria-pressed", active ? "true" : "false");
   });
-  const titles = { stream: t("viewActivity"), folders: t("viewFolders"), search: t("viewSearch") };
+  const titles = {
+    stream: t("viewActivity"),
+    folders: t("viewFolders"),
+    archive: t("viewArchive"),
+    search: t("viewSearch"),
+  };
   document.getElementById("viewTitle").textContent = titles[view] || t("viewFolders");
   document.getElementById("viewCopy").textContent = viewCopyFor(view);
   saveUIState();
@@ -888,12 +1072,12 @@ function setView(view) {
     runSearch(searchQuery, { force: true });
     return;
   }
-  renderActiveView({ force: true });
+  loadDocuments({ force: true });
 }
 
 function enterSearchView() {
   if (currentView !== "search") {
-    if (currentView === "stream" || currentView === "folders") {
+    if (currentView === "stream" || currentView === "folders" || currentView === "archive") {
       previousView = currentView;
     }
     currentView = "search";
@@ -904,6 +1088,7 @@ function enterSearchView() {
     document.getElementById("viewTitle").textContent = t("viewSearch");
     document.getElementById("viewCopy").textContent = viewCopyFor("search");
     document.getElementById("folderChrome").hidden = true;
+    syncArchiveChrome(false);
     saveUIState();
   }
   syncSearchScopeBtn();
@@ -1056,10 +1241,19 @@ function renderSearch(list, hits, { scanning = false, append = false } = {}) {
 }
 
 async function runSearch(q, { force = false } = {}) {
+  let query = q;
+  // Archive view search should include archived docs (English filter key).
+  if (
+    (currentView === "archive" || previousView === "archive") &&
+    query.trim() &&
+    !/(^|\s)archived:/i.test(query)
+  ) {
+    query = `${query.trim()} archived:yes`;
+  }
   searchQuery = q;
   saveUIState();
   const list = document.getElementById("list");
-  const key = q.trim();
+  const key = query.trim();
   const prefix = effectiveSearchPrefix();
   const cacheKey = `${key}||${prefix}`;
   if (!force && cacheKey === lastSearchKey && currentView === "search" && !searchLoading) {
@@ -1298,9 +1492,11 @@ function renderActiveView({ force = false } = {}) {
   const previousFocus = document.activeElement?.dataset?.docId;
   const docs = cachedDocs;
   const foldersOn = currentView === "folders";
+  const archiveOn = currentView === "archive";
   const searchOn = currentView === "search";
 
   syncFolderChrome(foldersOn && docs && docs.length > 0);
+  syncArchiveChrome(archiveOn);
   syncSearchScopeBtn();
 
   if (searchOn) {
@@ -1311,7 +1507,7 @@ function renderActiveView({ force = false } = {}) {
   }
 
   if (!docs || docs.length === 0) {
-    list.innerHTML = `<p class="empty">${escapeHtml(t("emptyWatch"))}</p>`;
+    list.innerHTML = `<p class="empty">${escapeHtml(archiveOn ? t("emptyArchive") : t("emptyWatch"))}</p>`;
     list.classList.remove("is-folders", "is-columns");
     return;
   }
@@ -1422,10 +1618,16 @@ async function loadHealth() {
   }
 }
 
+function documentsListURL() {
+  // Folders and Activity show only active docs; Archive view is exclusive.
+  if (currentView === "archive") return "/api/documents?archived=1";
+  return "/api/documents";
+}
+
 async function loadDocuments({ force = false } = {}) {
   const list = document.getElementById("list");
   try {
-    const docs = await fetchJSON("/api/documents");
+    const docs = await fetchJSON(documentsListURL());
     const signature = docsSignature(docs);
     if (!force && signature === lastDocsSignature) {
       return;
@@ -1466,6 +1668,7 @@ async function showDetail(id) {
         <button type="button" class="btn" id="revealFileBtn">${escapeHtml(fileManagerLabel(hostOS))}</button>
         <button type="button" class="btn" id="openFileBtn">${escapeHtml(t("download"))}</button>
         <button type="button" class="btn" id="analyzeBtn">${escapeHtml(t("reanalyze"))}</button>
+        <button type="button" class="btn" id="archiveBtn">${escapeHtml(doc.archived ? t("unarchive") : t("archive"))}</button>
         <button type="button" class="btn btn-danger" id="deleteBtn">${escapeHtml(t("delete"))}</button>
       </div>
       <h3>${escapeHtml(t("versions", { n: (versions || []).length }))}</h3>
@@ -1518,6 +1721,25 @@ async function showDetail(id) {
         alert(err.message);
         btn.disabled = false;
         btn.textContent = t("reanalyze");
+      }
+    });
+    document.getElementById("archiveBtn").addEventListener("click", async () => {
+      const name = doc.title || doc.file_name || id;
+      const archived = !!doc.archived;
+      const ok = window.confirm(archived ? t("confirmUnarchive", { name }) : t("confirmArchive", { name }));
+      if (!ok) return;
+      const btn = document.getElementById("archiveBtn");
+      btn.disabled = true;
+      btn.textContent = archived ? t("unarchiving") : t("archiving");
+      try {
+        const path = archived ? `/api/documents/${id}/unarchive` : `/api/documents/${id}/archive`;
+        await fetchJSON(path, { method: "POST" });
+        closeDrawer();
+        await loadDocuments({ force: true });
+      } catch (err) {
+        alert(err.message);
+        btn.disabled = false;
+        btn.textContent = archived ? t("unarchive") : t("archive");
       }
     });
     document.getElementById("deleteBtn").addEventListener("click", async () => {
@@ -1578,9 +1800,16 @@ document.getElementById("typeFilters")?.addEventListener("click", (ev) => {
   if (!btn) return;
   toggleTypeFilter(btn.dataset.type);
 });
+document.getElementById("archiveRulesPreviewBtn")?.addEventListener("click", () => {
+  runArchiveRules({ apply: false });
+});
+document.getElementById("archiveRulesApplyBtn")?.addEventListener("click", () => {
+  runArchiveRules({ apply: true });
+});
 document.getElementById("searchScopeBtn").addEventListener("click", toggleSearchScope);
 document.getElementById("closeDrawer").addEventListener("click", closeDrawer);
 document.getElementById("drawerBackdrop").addEventListener("click", closeDrawer);
+document.getElementById("settingsBtn")?.addEventListener("click", () => openSettings());
 document.getElementById("helpBtn")?.addEventListener("click", () => openHelp());
 document.querySelectorAll("[data-help-lang]").forEach((btn) => {
   btn.addEventListener("click", () => openHelp(btn.dataset.helpLang));
@@ -1626,7 +1855,12 @@ document.querySelectorAll("[data-folder-mode]").forEach((btn) => {
   btn.setAttribute("aria-pressed", active ? "true" : "false");
 });
 {
-  const titles = { stream: t("viewActivity"), folders: t("viewFolders"), search: t("viewSearch") };
+  const titles = {
+    stream: t("viewActivity"),
+    folders: t("viewFolders"),
+    archive: t("viewArchive"),
+    search: t("viewSearch"),
+  };
   const titleView = currentView === "search" ? "search" : currentView;
   document.getElementById("viewTitle").textContent = titles[titleView] || t("viewFolders");
   document.getElementById("viewCopy").textContent = viewCopyFor(titleView);

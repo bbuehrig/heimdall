@@ -427,11 +427,25 @@ type rankedID struct {
 	score int
 }
 
+// ArchivedMode filters search hits by archive flag.
+type ArchivedMode int
+
+const (
+	// ArchivedExclude hides archived docs (default for normal search).
+	ArchivedExclude ArchivedMode = iota
+	// ArchivedOnly returns only archived docs.
+	ArchivedOnly
+	// ArchivedInclude returns both active and archived.
+	ArchivedInclude
+)
+
 // Options controls Search behaviour.
 type Options struct {
 	// PathPrefix limits hits to documents under this relative folder
 	// (path == prefix or path like prefix+"/…"). Empty = whole corpus.
 	PathPrefix string
+	// Archived filters by archive flag (default: exclude archived).
+	Archived ArchivedMode
 }
 
 func normalizePathPrefix(p string) string {
@@ -455,7 +469,11 @@ func (s *Service) Search(q string, opts Options) (storage.SearchResult, error) {
 	if q == "" {
 		return out, nil
 	}
-	tokens := parseSearchTokens(q)
+	tokens, tokenMode := parseSearchTokensArchived(q)
+	archMode := opts.Archived
+	if tokenMode != ArchivedExclude {
+		archMode = tokenMode
+	}
 	if len(tokens) == 0 {
 		return out, nil
 	}
@@ -473,6 +491,9 @@ func (s *Service) Search(q string, opts Options) (storage.SearchResult, error) {
 		if err != nil || doc == nil {
 			continue
 		}
+		if !matchArchived(doc.Archived, archMode) {
+			continue
+		}
 		matches := matchFields(doc, tokens)
 		out.Hits = append(out.Hits, storage.SearchHit{
 			Document: *doc,
@@ -482,6 +503,17 @@ func (s *Service) Search(q string, opts Options) (storage.SearchResult, error) {
 	}
 	out.Total = len(out.Hits)
 	return out, nil
+}
+
+func matchArchived(archived bool, mode ArchivedMode) bool {
+	switch mode {
+	case ArchivedOnly:
+		return archived
+	case ArchivedInclude:
+		return true
+	default:
+		return !archived
+	}
 }
 
 func (s *Service) queryIDs(tokens []searchToken, pathPrefix string) ([]rankedID, error) {

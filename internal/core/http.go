@@ -20,7 +20,8 @@ import (
 
 // APIDeps are handlers wired by the application bootstrap.
 type APIDeps struct {
-	ListDocuments   func() (any, error)
+	// ListDocuments returns documents; archived query is "", "0", "1", or "all".
+	ListDocuments func(archived string) (any, error)
 	SearchDocuments func(q, pathPrefix string) (any, error)
 	// StreamSearchDocuments emits NDJSON SearchResult chunks (partial then done).
 	StreamSearchDocuments func(ctx context.Context, q, pathPrefix string, emit func(any) error) error
@@ -44,8 +45,20 @@ type APIDeps struct {
 	// Return value is typically osopen.Result (path, app, optional warning).
 	LaunchDocument func(id string) (any, error)
 	DeleteDocument func(id string) error
-	HealthExtra    func() map[string]any
-	Static         fs.FS
+	// ArchiveDocument soft-flags + optionally moves the file under Archiv/.
+	ArchiveDocument func(id string) (any, error)
+	// UnarchiveDocument restores an archived document.
+	UnarchiveDocument func(id string) (any, error)
+	// PreviewArchiveRules lists docs matching configured age/type rules (dry-run).
+	PreviewArchiveRules func() (any, error)
+	// ApplyArchiveRules archives all docs matching configured rules.
+	ApplyArchiveRules func() (any, error)
+	// GetArchiveSettings returns effective archive admin settings.
+	GetArchiveSettings func() (any, error)
+	// SaveArchiveSettings persists archive admin settings (UI / file override).
+	SaveArchiveSettings func(body any) (any, error)
+	HealthExtra         func() map[string]any
+	Static              fs.FS
 	// Docs is the embedded user-guide filesystem (English + German markdown).
 	Docs fs.FS
 }
@@ -76,7 +89,11 @@ func NewRouter(log *slog.Logger, deps APIDeps) http.Handler {
 	})
 
 	r.Get("/api/documents", func(w http.ResponseWriter, req *http.Request) {
-		docs, err := deps.ListDocuments()
+		if deps.ListDocuments == nil {
+			http.Error(w, "list not configured", http.StatusNotImplemented)
+			return
+		}
+		docs, err := deps.ListDocuments(req.URL.Query().Get("archived"))
 		if err != nil {
 			writeErr(w, err)
 			return
@@ -318,6 +335,91 @@ func NewRouter(log *slog.Logger, deps APIDeps) http.Handler {
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "result": res})
+	})
+
+	r.Get("/api/settings/archive", func(w http.ResponseWriter, req *http.Request) {
+		if deps.GetArchiveSettings == nil {
+			http.Error(w, "archive settings not configured", http.StatusNotImplemented)
+			return
+		}
+		res, err := deps.GetArchiveSettings()
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, res)
+	})
+
+	r.Put("/api/settings/archive", func(w http.ResponseWriter, req *http.Request) {
+		if deps.SaveArchiveSettings == nil {
+			http.Error(w, "archive settings not configured", http.StatusNotImplemented)
+			return
+		}
+		var body any
+		if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
+			http.Error(w, "invalid json", http.StatusBadRequest)
+			return
+		}
+		res, err := deps.SaveArchiveSettings(body)
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, res)
+	})
+
+	r.Get("/api/muninn/archive-rules/preview", func(w http.ResponseWriter, req *http.Request) {
+		if deps.PreviewArchiveRules == nil {
+			http.Error(w, "archive rules not configured", http.StatusNotImplemented)
+			return
+		}
+		res, err := deps.PreviewArchiveRules()
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, res)
+	})
+
+	r.Post("/api/muninn/archive-rules/apply", func(w http.ResponseWriter, req *http.Request) {
+		if deps.ApplyArchiveRules == nil {
+			http.Error(w, "archive rules not configured", http.StatusNotImplemented)
+			return
+		}
+		res, err := deps.ApplyArchiveRules()
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, res)
+	})
+
+	r.Post("/api/documents/{id}/archive", func(w http.ResponseWriter, req *http.Request) {
+		if deps.ArchiveDocument == nil {
+			http.Error(w, "archive not configured", http.StatusNotImplemented)
+			return
+		}
+		id := chi.URLParam(req, "id")
+		doc, err := deps.ArchiveDocument(id)
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, doc)
+	})
+
+	r.Post("/api/documents/{id}/unarchive", func(w http.ResponseWriter, req *http.Request) {
+		if deps.UnarchiveDocument == nil {
+			http.Error(w, "unarchive not configured", http.StatusNotImplemented)
+			return
+		}
+		id := chi.URLParam(req, "id")
+		doc, err := deps.UnarchiveDocument(id)
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, doc)
 	})
 
 	r.Delete("/api/documents/{id}", func(w http.ResponseWriter, req *http.Request) {

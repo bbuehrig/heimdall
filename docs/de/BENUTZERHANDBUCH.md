@@ -12,6 +12,7 @@ English guide: [`../en/USER_GUIDE.md`](../en/USER_GUIDE.md).
 
 - Dokumente als **Zeitleiste** oder nach **Ordner** (wie auf der Festplatte) durchsuchen
 - In Titeln, Tags, Pfaden und Volltext **suchen**
+- Dokumente **archivieren** (Datei nach `Archiv/`, aus der Aktivität ausgeblendet)
 - Eine Datei in der gewohnten App **öffnen** (Word, Vorschau, Excel, …)
 - Im Finder / Explorer **zeigen**
 - **KI-Ergebnisse** sehen: Typ, Titel, Tags, extrahierte Felder, OCR-Text
@@ -43,11 +44,19 @@ Der Statustext neben den Buttons zeigt, dass Heimdall online ist und welche KI-M
 
 ### Ordner (Standard)
 
-Ein Ordner zur Zeit, mit Breadcrumbs und übergeordnetem Ordner (`..`) wie im Dateimanager. Das ist die Startansicht für neue Sitzungen.
+Ein Ordner zur Zeit, mit Breadcrumbs und übergeordnetem Ordner (`..`) wie im Dateimanager. Das ist die Startansicht für neue Sitzungen. **Archivierte Dokumente erscheinen hier nicht** — dafür die Ansicht Archiv.
 
 ### Aktivität
 
-Neueste Dokumente zuerst. Gut für „Was ist gerade angekommen?“ und zum Nachziehen nach einem Stapel neuer Dateien.
+Neueste Dokumente zuerst. Gut für „Was ist gerade angekommen?“ und zum Nachziehen nach einem Stapel neuer Dateien. Archivierte Dokumente fehlen hier.
+
+### Archiv
+
+Abgelegte Dokumente. Im Info-Drawer **Archivieren**: Datei nach `Archiv/` (Config: `muninn.archive_dir`), weg aus der Aktivität. **Aus Archiv holen** stellt den alten Pfad wieder her. Suche aus dieser Ansicht ergänzt automatisch `archived:yes`.
+
+**Regeln (Alter + Typ):** über **Einstellungen** in der Kopfzeile (Typen + `older_than` wie `365d` / `10y`, Auto-Anwenden, Archiv-Ordner). Speichern legt `.heimdall/archive_settings.json` an und überschreibt die YAML. Alter = extrahiertes Dokumentdatum, sonst Anlagedatum. In der Archiv-Ansicht: **Regeln prüfen** / **Regeln anwenden**.
+
+### Ordner-Layout
 
 - **Inhalt** — nur der aktuelle Ordner  
 - **Spalten** — Pfad als Miller-Spalten (Kontext ohne ganzen Baum)
@@ -120,6 +129,7 @@ Das Suchfeld sitzt dauerhaft in der Kopfzeile.
   - `type:tax` — Dokumenttyp (**Werte immer englisch**: `tax`, `invoice`, … — nicht `steuer`)  
   - `tag:steuer` — Tag (frei wählbar, oft in Dokumentsprache)  
   - `path:rechnungen` — Pfadfragment  
+  - `archived:yes` — nur archivierte Dokumente (`archived:all` = beides)  
 - Unter dem Suchfeld: **Typ-Chips** (lokalisiert beschriftet). Klick setzt/entfernt `type:…` mit dem englischen Schlüssel.
 - Umlaute werden gefaltet (`ä` ↔ `ae`).
 

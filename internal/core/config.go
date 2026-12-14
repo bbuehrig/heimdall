@@ -3,6 +3,7 @@ package core
 import (
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -37,7 +38,29 @@ type Config struct {
 	HTTP    HTTPConfig   `yaml:"http"`
 	Watch   WatchConfig  `yaml:"watch"`
 	Huginn  HuginnConfig `yaml:"huginn"`
+	Muninn  MuninnConfig `yaml:"muninn"`
 	Log     LogConfig    `yaml:"log"`
+}
+
+// MuninnConfig controls search/archive behaviour.
+type MuninnConfig struct {
+	// ArchiveDir is a folder under the watch root for physically archived files
+	// (default "Archiv"). Empty disables physical moves (soft-flag only).
+	ArchiveDir string `yaml:"archive_dir"`
+	// AutoArchive runs archive_rules on a timer when true.
+	AutoArchive bool `yaml:"auto_archive"`
+	// AutoArchiveEvery is the interval between automatic rule runs (default 24h).
+	AutoArchiveEvery Duration `yaml:"auto_archive_every"`
+	// ArchiveRules match active documents by type and age for auto/manual archive.
+	ArchiveRules []ArchiveRule `yaml:"archive_rules"`
+}
+
+// ArchiveRule archives documents of given types older than OlderThan.
+// Empty DocTypes matches any type. OlderThan accepts Go durations plus Nd / Ny
+// (e.g. "365d", "10y", "8760h").
+type ArchiveRule struct {
+	DocTypes  []string `yaml:"doc_types" json:"doc_types"`
+	OlderThan string   `yaml:"older_than" json:"older_than"`
 }
 
 type HTTPConfig struct {
@@ -114,6 +137,12 @@ func DefaultConfig() Config {
 			Workers:     1,
 			CorrectOCR:  false,
 		},
+		Muninn: MuninnConfig{
+			ArchiveDir:       "Archiv",
+			AutoArchive:      false,
+			AutoArchiveEvery: Duration(24 * time.Hour),
+			ArchiveRules:     nil,
+		},
 		Log: LogConfig{
 			Level: "info",
 		},
@@ -179,5 +208,11 @@ func (c *Config) applyDefaults() {
 	}
 	if c.Log.Level == "" {
 		c.Log.Level = def.Log.Level
+	}
+	if strings.TrimSpace(c.Muninn.ArchiveDir) == "" {
+		c.Muninn.ArchiveDir = def.Muninn.ArchiveDir
+	}
+	if c.Muninn.AutoArchiveEvery == 0 {
+		c.Muninn.AutoArchiveEvery = def.Muninn.AutoArchiveEvery
 	}
 }
