@@ -22,6 +22,8 @@ Current version: see `internal/version/version.go`.
   - Type filter chips under search use a fixed **5×2 grid** (smaller labels).
 - **Documentation**
   - EN/DE handbooks, README, and `config.example.yaml` cover archive + settings.
+  - Handbook screenshots include **Archive** and **Settings**
+    (`docs/images/06-archive.png`, `07-settings.png`; regenerate via seed + capture scripts).
 
 ### 0.1.1 – HUGINN hardening, richer types, analysis progress
 

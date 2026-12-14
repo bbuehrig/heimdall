@@ -56,6 +56,8 @@ Abgelegte Dokumente. Im Info-Drawer **Archivieren**: Datei nach `Archiv/` (Confi
 
 **Regeln (Alter + Typ):** über **Einstellungen** in der Kopfzeile (Typen + `older_than` wie `365d` / `10y`, Auto-Anwenden, Archiv-Ordner). Speichern legt `.heimdall/archive_settings.json` an und überschreibt die YAML. Alter = extrahiertes Dokumentdatum, sonst Anlagedatum. In der Archiv-Ansicht: **Regeln prüfen** / **Regeln anwenden**.
 
+![Ansicht Archiv mit Regeln prüfen/anwenden](../images/06-archive.png)
+
 ### Ordner-Layout
 
 - **Inhalt** — nur der aktuelle Ordner  
@@ -72,8 +74,11 @@ Die Suche kann auf den aktuellen Ordner begrenzt werden (siehe [Suche](#5-suche)
 | Sprache | UI-Sprache |
 | Fortschrittsbalken | Analyse **erledigt / gesamt**, während HUGINN arbeitet |
 | Status | Online / Version / Modell |
+| **Einstellungen** | Archiv-Regeln, Auto-Archiv, Archiv-Ordner |
 | **Hilfe** | Dieses Handbuch |
 | **Aktualisieren** | Dokumentliste neu laden |
+
+![Einstellungen für Archiv-Regeln](../images/07-settings.png)
 
 ![Hilfe-Drawer mit Benutzerhandbuch](../images/04-help.png)
 
@@ -89,6 +94,7 @@ Jede Zeile zeigt Titel (oder Dateiname), Typ-Badge, Pfad und Datum.
 | Auf der Festplatte zeigen | Dateimanager-Icon / **Im Dateimanager zeigen** |
 | Details | Info-Icon → Seiten-Drawer |
 | Download | Im Drawer (Arbeitsdatei per HTTP) |
+| Archivieren / Aus Archiv holen | **Archivieren** bzw. **Aus Archiv holen** im Drawer |
 | Erneut analysieren | **Erneut analysieren** im Drawer |
 | Löschen | **Löschen** im Drawer (Datei + Metadaten + Versionen — mit Bestätigung) |
 
@@ -204,6 +210,7 @@ docker compose up --build
 | `huginn.enabled` | KI-Analyse ein/aus |
 | `huginn.text_model` / `vision_model` | Ollama-Modelle |
 | `watch.ignore_patterns` | Rauschen auslassen (z. B. `**/website/**`) |
+| `muninn.archive_dir` / `archive_rules` | Archiv-Ordner und Alters-/Typ-Regeln (UI-Einstellungen überschreiben die YAML) |
 
 Für die Analyse brauchst du typischerweise **Ollama**, optional **Poppler** / **Tesseract** für PDFs und Scans. Modelle prüfen: `./scripts/verify-ollama.sh`.
 

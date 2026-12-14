@@ -4,6 +4,7 @@
 Prereq:
   1) python3 scripts/seed-docs-demo-data.py
   2) ./bin/heimdall -config /tmp/heimdall-demo-config.yaml
+     (or: go run ./cmd/heimdall -config /tmp/heimdall-demo-config.yaml)
   3) pip/venv with playwright + browsers
 """
 from pathlib import Path
@@ -35,7 +36,6 @@ with sync_playwright() as p:
     page.wait_for_timeout(500)
     page.screenshot(path=str(OUT / "02-folders.png"))
 
-    # Drill into Rechnungen for a nicer folder shot? Keep root folders list.
     # Activity
     page.locator('[data-view="stream"]').click()
     page.wait_for_selector(".doc-row", timeout=20000)
@@ -69,6 +69,20 @@ with sync_playwright() as p:
     page.wait_for_selector("#drawerRoot.is-open #drawerBody", timeout=20000)
     page.wait_for_timeout(1000)
     page.screenshot(path=str(OUT / "05-document.png"))
+    page.locator("#closeDrawer").click()
+    page.wait_for_timeout(400)
+
+    # Archive view (shelved demo docs + rule buttons)
+    page.locator('[data-view="archive"]').click()
+    page.wait_for_selector(".doc-row, .empty-state, #archiveRulesPreviewBtn", timeout=20000)
+    page.wait_for_timeout(1000)
+    page.screenshot(path=str(OUT / "06-archive.png"))
+
+    # Settings drawer (archive rules)
+    page.locator("#settingsBtn").click()
+    page.wait_for_selector("#drawerRoot.is-open .settings-panel, #settingsSaveBtn", timeout=20000)
+    page.wait_for_timeout(800)
+    page.screenshot(path=str(OUT / "07-settings.png"))
 
     browser.close()
 

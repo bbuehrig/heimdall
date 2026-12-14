@@ -9,4 +9,4 @@ Keep guides in sync with behaviour changes; also update [`CHANGELOG.md`](../CHAN
 | English | [User guide](./en/USER_GUIDE.md) |
 | Deutsch | [Benutzerhandbuch](./de/BENUTZERHANDBUCH.md) |
 | In the app | Header **Help** / **Hilfe** → embedded guides (`GET /api/docs/{lang}`) |
-| Screenshots | [`docs/images/`](./images/) (also served at `/docs/images/…`) — **fake demo data only**, never real customer files. Regenerate via `scripts/seed-docs-demo-data.py` + `scripts/capture-docs-screenshots.py` against a demo instance on `:8788`. |
+| Screenshots | [`docs/images/`](./images/) (`01`–`07`, also at `/docs/images/…`) — **fake demo data only**, never real customer files. Includes Archive + Settings. Regenerate via `scripts/seed-docs-demo-data.py` + `scripts/capture-docs-screenshots.py` against a demo instance on `:8788`. |

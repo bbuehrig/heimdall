@@ -56,6 +56,10 @@ Shelved documents. Use **Archive** in the document drawer to move a file under `
 
 **Rules (age + type):** open **Settings** in the header to edit rules (types + `older_than` like `365d` / `10y`), auto-apply, and the archive folder. Changes are stored under `.heimdall/archive_settings.json` and override YAML. Age uses the extracted document date when present, otherwise the ingest date. In the Archive view use **Preview rules** / **Apply rules**.
 
+![Archive view with Preview rules / Apply rules](../images/06-archive.png)
+
+### Folder layout
+
 - **Contents** — list of the current folder only  
 - **Columns** — path as Miller columns (context without a full tree)
 
@@ -70,8 +74,11 @@ Search can be limited to the current folder (see [Search](#5-search)).
 | Language | UI language |
 | Progress bar | Analysis **done / total** while HUGINN works |
 | Status | Online / version / model |
+| **Settings** | Archive rules, auto-archive, archive folder |
 | **Help** | This handbook |
 | **Refresh** | Reload the document list |
+
+![Settings drawer for archive rules](../images/07-settings.png)
 
 ![Help drawer with the user guide](../images/04-help.png)
 
@@ -87,6 +94,7 @@ Each row shows a title (or file name), type badge, path, and date.
 | Reveal on disk | File-manager icon / **Reveal** in the drawer |
 | Details | Info icon → side drawer |
 | Download | From the drawer (HTTP download of the working file) |
+| Archive / Restore | **Archive** or **Restore from archive** in the drawer |
 | Re-analyze | **Re-analyze** in the drawer (runs AI again) |
 | Delete | **Delete** in the drawer (file + metadata + versions — confirmed) |
 
@@ -202,6 +210,7 @@ docker compose up --build
 | `huginn.enabled` | Turn AI analysis on/off |
 | `huginn.text_model` / `vision_model` | Ollama models |
 | `watch.ignore_patterns` | Skip noise (e.g. `**/website/**`) |
+| `muninn.archive_dir` / `archive_rules` | Archive folder and age/type rules (Settings UI overrides YAML) |
 
 For analysis you typically need **Ollama** plus optional **Poppler** / **Tesseract** for PDFs and scans. Verify models with `./scripts/verify-ollama.sh`.
 

@@ -14,6 +14,7 @@ ROOT = Path("/tmp/heimdall-demo-data")
 DOCS = ROOT / ".heimdall" / "docs"
 VERS = ROOT / ".heimdall" / "versions"
 
+# Samples with archived=True are written under Archiv/ and flagged in the sidecar.
 SAMPLES = [
     {
         "path": "Rechnungen/2024/2024-03-12 Rechnung Harbor Supplies.pdf",
@@ -116,6 +117,7 @@ SAMPLES = [
             "iban": "",
         },
         "text": "Rahmenvertrag zwischen Fabrikam Consulting und Nordlicht GmbH\n",
+        "archived": True,
     },
     {
         "path": "Post/2024-03-20 Anschreiben Musterversicherung.pdf",
@@ -185,6 +187,42 @@ SAMPLES = [
         },
         "text": "Typ: angebot\nAngebot Workstation 2.499,00 EUR\nByteWerk GmbH an Nordlicht GmbH\n",
     },
+    {
+        "path": "Rechnungen/2022/2022-06-15 Rechnung Old Vendor.pdf",
+        "type": "invoice",
+        "title": "Rechnung OV-2206 – Old Vendor an Nordlicht GmbH",
+        "tags": ["rechnung", "archiv"],
+        "summary": "Ältere Lieferantenrechnung aus 2022 (Demo-Archiv).",
+        "extracted": {
+            "vendor": "Old Vendor GmbH",
+            "customer": "Nordlicht GmbH",
+            "date": "2022-06-15",
+            "amount": "420.00",
+            "currency": "EUR",
+            "invoice_number": "OV-2206",
+            "iban": "",
+        },
+        "text": "Rechnung OV-2206\nOld Vendor GmbH\n420,00 EUR\n",
+        "archived": True,
+    },
+    {
+        "path": "Steuer/Finanzamt/2021-05-10 Einkommensteuerbescheid 2020.pdf",
+        "type": "tax",
+        "title": "Einkommensteuerbescheid 2020",
+        "tags": ["steuer", "bescheid", "archiv"],
+        "summary": "Älterer Steuerbescheid (Demo-Archiv).",
+        "extracted": {
+            "vendor": "Finanzamt Beispielstadt",
+            "customer": "Nordlicht GmbH",
+            "date": "2021-05-10",
+            "amount": "0.00",
+            "currency": "EUR",
+            "invoice_number": "",
+            "iban": "",
+        },
+        "text": "Finanzamt Beispielstadt\nEinkommensteuerbescheid 2020\n",
+        "archived": True,
+    },
 ]
 
 
@@ -195,8 +233,11 @@ def main() -> None:
     VERS.mkdir(parents=True)
 
     now = datetime.now(timezone.utc)
+    archived_n = 0
     for i, sample in enumerate(SAMPLES):
-        rel = sample["path"]
+        pre_path = sample["path"]
+        is_archived = bool(sample.get("archived"))
+        rel = f"Archiv/{pre_path}" if is_archived else pre_path
         abs_path = ROOT / rel
         abs_path.parent.mkdir(parents=True, exist_ok=True)
         body = sample["text"].encode("utf-8")
@@ -206,6 +247,9 @@ def main() -> None:
         digest = hashlib.sha256(body).hexdigest()
         doc_id = str(uuid.uuid4())
         created = now - timedelta(days=len(SAMPLES) - i)
+        if is_archived:
+            # Older ingest dates so age rules look realistic in Settings screenshots.
+            created = now - timedelta(days=900 + i * 30)
         updated = created + timedelta(hours=2)
         analysis = {
             "provider": "demo",
@@ -240,12 +284,32 @@ def main() -> None:
             "analysis": analysis,
             "needs_analyze": False,
         }
+        if is_archived:
+            archived_at = (now - timedelta(days=14 + i)).isoformat().replace("+00:00", "Z")
+            doc["archived"] = True
+            doc["archived_at"] = archived_at
+            doc["pre_archive_path"] = pre_path
+            archived_n += 1
         (DOCS / f"{doc_id}.json").write_text(json.dumps(doc, ensure_ascii=False, indent=2), encoding="utf-8")
         # minimal version snapshot copy
         vdir = VERS / doc_id
         vdir.mkdir(parents=True, exist_ok=True)
         stamp = updated.strftime("%Y%m%dT%H%M%SZ")
         (vdir / f"{stamp}-{digest[:12]}{abs_path.suffix}").write_bytes(body)
+
+    archive_settings = {
+        "auto_archive": False,
+        "auto_archive_every": "24h",
+        "archive_dir": "Archiv",
+        "archive_rules": [
+            {"doc_types": ["invoice", "receipt"], "older_than": "365d"},
+            {"doc_types": ["tax", "contract"], "older_than": "10y"},
+        ],
+    }
+    (ROOT / ".heimdall" / "archive_settings.json").write_text(
+        json.dumps(archive_settings, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
 
     cfg = Path("/tmp/heimdall-demo-config.yaml")
     cfg.write_text(
@@ -262,6 +326,17 @@ watch:
   ignore_patterns:
     - ".heimdall"
     - ".DS_Store"
+    - "Archiv"
+
+muninn:
+  archive_dir: Archiv
+  auto_archive: false
+  auto_archive_every: 24h
+  archive_rules:
+    - doc_types: [invoice, receipt]
+      older_than: 365d
+    - doc_types: [tax, contract]
+      older_than: 10y
 
 huginn:
   enabled: false
@@ -280,7 +355,7 @@ log:
         encoding="utf-8",
     )
     print("demo root", ROOT)
-    print("docs", len(list(DOCS.glob("*.json"))))
+    print("docs", len(list(DOCS.glob("*.json"))), "archived", archived_n)
     print("config", cfg)
 
 
