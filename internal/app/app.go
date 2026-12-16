@@ -16,10 +16,13 @@ import (
 	"sync"
 	"time"
 
+	"github.com/go-chi/chi/v5"
+
 	"heimdall/internal/core"
 	"heimdall/internal/huginn"
 	"heimdall/internal/muninn"
 	"heimdall/internal/osopen"
+	"heimdall/internal/skald"
 	"heimdall/internal/storage"
 	"heimdall/internal/vakt"
 )
@@ -32,6 +35,7 @@ type App struct {
 	vakt       *vakt.Watcher
 	huginn     *huginn.Analyzer
 	muninn     *muninn.Service
+	skald      *skald.Service
 	server     *http.Server
 	staticFS   fs.FS
 	docsFS     fs.FS
@@ -73,10 +77,18 @@ func New(cfg core.Config, log *slog.Logger, staticFS, docsFS fs.FS) (*App, error
 	w := vakt.NewWatcher(watchCfg, store, log)
 
 	var provider huginn.Provider
-	switch cfg.Huginn.Provider {
+	switch strings.ToLower(strings.TrimSpace(cfg.Huginn.Provider)) {
 	case "", "ollama":
 		provider = huginn.NewOllamaProvider(
 			cfg.Huginn.OllamaURL,
+			cfg.Huginn.VisionModel,
+			cfg.Huginn.TextModel,
+			cfg.Huginn.Timeout.Std(),
+		)
+	case "kronk":
+		provider = huginn.NewKronkProvider(
+			cfg.Huginn.KronkURL,
+			cfg.Huginn.KronkAPIKey,
 			cfg.Huginn.VisionModel,
 			cfg.Huginn.TextModel,
 			cfg.Huginn.Timeout.Std(),
@@ -91,6 +103,24 @@ func New(cfg core.Config, log *slog.Logger, staticFS, docsFS fs.FS) (*App, error
 		return nil, fmt.Errorf("muninn: %w", err)
 	}
 
+	var skaldSvc *skald.Service
+	if cfg.Skald.Enabled {
+		skaldSvc, err = skald.New(skald.Config{
+			Enabled:   cfg.Skald.Enabled,
+			OutputDir: cfg.Skald.OutputDir,
+			SMTP: skald.SMTPConfig{
+				Host:     cfg.Skald.SMTP.Host,
+				Port:     cfg.Skald.SMTP.Port,
+				User:     cfg.Skald.SMTP.User,
+				Password: cfg.Skald.SMTP.Password,
+				From:     cfg.Skald.SMTP.From,
+			},
+		}, store.MetaRoot(), store.Root(), log)
+		if err != nil {
+			return nil, fmt.Errorf("skald: %w", err)
+		}
+	}
+
 	a := &App{
 		cfg:      cfg,
 		log:      log,
@@ -98,6 +128,7 @@ func New(cfg core.Config, log *slog.Logger, staticFS, docsFS fs.FS) (*App, error
 		vakt:     w,
 		huginn:   analyzer,
 		muninn:   search,
+		skald:    skaldSvc,
 		staticFS: staticFS,
 		docsFS:   docsFS,
 	}
@@ -317,11 +348,14 @@ func (a *App) Run(ctx context.Context) error {
 			}
 			return a.SaveArchiveSettings(dto)
 		},
+		MountSkald: func(r chi.Router) {
+			skald.Mount(r, a.skald)
+		},
 		HealthExtra: func() map[string]any {
 			indexed, _ := a.muninn.Count()
 			active, pending, done, total := a.huginn.Stats()
 			s := a.GetArchiveSettings()
-			return map[string]any{
+			extra := map[string]any{
 				"data_dir": a.cfg.DataDir,
 				"watch":    a.store.Root(),
 				"os":       runtime.GOOS,
@@ -344,6 +378,16 @@ func (a *App) Run(ctx context.Context) error {
 					"archive_rules_count": len(s.ArchiveRules),
 				},
 			}
+			if a.skald != nil {
+				extra["skald"] = map[string]any{
+					"enabled":         a.skald.Enabled(),
+					"output_dir":      a.skald.Config().OutputDir,
+					"smtp_configured": a.skald.SMTPConfigured(),
+				}
+			} else {
+				extra["skald"] = map[string]any{"enabled": false}
+			}
+			return extra
 		},
 		Static: a.staticFS,
 		Docs:   a.docsFS,

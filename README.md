@@ -6,7 +6,7 @@
   <img src="brand/heimdall-logo.jpg" alt="Heimdall logo" width="280" />
 </p>
 
-Heimdall is a local-first document intelligence system. Documents stay on the filesystem (local disk or NAS). Heimdall watches folders, versions files, and analyzes them with local LLMs (text + vision via Ollama).
+Heimdall is a local-first document intelligence system. Documents stay on the filesystem (local disk or NAS). Heimdall watches folders, versions files, and analyzes them with local LLMs (text + vision via **Kronk** by default, or Ollama).
 
 Brand assets (core + modules): [`brand/`](./brand/).
 
@@ -29,39 +29,41 @@ Keep CHANGELOG, README, and both guides updated together when behaviour changes.
 |--------|------|
 | **Heimdall** | Core, HTTP API, embedded web UI |
 | **VAKT** | Directory watch, ingest, content-hash versioning |
-| **HUGINN** | OCR, classification, tagging, stable titles (via Ollama) |
+| **HUGINN** | OCR, classification, tagging, stable titles (via Kronk or Ollama) |
 | **MUNINN** | Full-text search index (SQLite FTS5) + document archive (soft-flag + move to `Archiv/`) |
 | **BIFROST** | DATEV & integrations (planned) |
-| **SKALD** | Outbound invoicing: PDF, XRechnung / ZUGFeRD (planned) |
+| **SKALD** | Outbound invoicing: PDF/A ZUGFeRD + XRechnung XML |
 
 ### How the modules work together
 
 <p align="center">
-  <img src="brand/architecture.svg" alt="Heimdall module architecture: filesystem to VAKT to sidecars, Heimdall core UI/API, and HUGINN analysis via Ollama" width="860" />
+  <img src="brand/architecture.svg" alt="Heimdall module architecture: filesystem to VAKT to sidecars, Heimdall core UI/API, and HUGINN analysis via Kronk or Ollama" width="860" />
 </p>
 
 1. **VAKT** watches `watch.paths` (fsnotify + poll), ingests new/changed files, and writes sidecars + immutable snapshots under `.heimdall/`.
 2. **Heimdall core** serves the HTTP API and UI on top of that store (list, launch in default app, reveal in file manager, re-analyze, delete).
-3. **HUGINN** consumes ingest events: digital PDF text via Poppler, scans via Tesseract (vision LLM fallback), then classification/titles through a dedicated text model in Ollama.
+3. **HUGINN** consumes ingest events: digital PDF text via Poppler, scans via Tesseract (vision LLM fallback), then classification/titles through a dedicated text model (Kronk OpenAI API or Ollama).
 4. **MUNINN** maintains a derived SQLite FTS5 index (`.heimdall/muninn/index.db`) for fast search at tens of thousands of documents; incremental sync on startup, updated on ingest/analyze/delete. Plain text is extracted once onto the sidecar and reused for index + classification.
 5. **BIFROST** (planned) exports/integrations (DATEV, …).
-6. **SKALD** (planned) creates outbound invoices (PDF + e-invoice), writes them back to the filesystem so VAKT versions them like any other document.
+6. **SKALD** creates outbound invoices (PDF/A ZUGFeRD + XRechnung XML), writes them under `Ausgangsrechnungen/` so VAKT versions them like any other document.
 
-### SKALD — outbound invoicing (planned)
+### SKALD — outbound invoicing
 
-SKALD is the composing counterpart to HUGINN’s inbound analysis: customers, line items, tax, PDF layout, and structured e-invoices. Implementation must respect **GoBD**, retention, immutable invoice documentation, corrections/credit notes, and applicable e-invoice mandates.
+SKALD is the composing counterpart to HUGINN’s inbound analysis: customers, line items, tax, PDF/A layout, and structured e-invoices. Approved invoices are immutable (GoBD-oriented); corrections use credit notes. Master data lives under `.heimdall/skald/`.
 
 | Function | Description |
 |----------|-------------|
-| Kundenverwaltung | Address, VAT ID, payment terms |
+| Kundenverwaltung | Address, VAT ID, payment terms (JSON under `.heimdall/skald/customers/`) |
 | Artikel und Leistungen | Reusable invoice line items |
-| Rechnungserstellung | Free lines, quantities, unit prices, discounts |
-| Steuerlogik | Rates, exemptions, special cases |
-| Nummernkreise | Sequential invoice numbers |
-| PDF-Renderer | Layout, logo, footer, bank details |
-| E-Rechnung | XRechnung and ZUGFeRD |
-| Versand | PDF and XML by e-mail |
-| Statusverwaltung | Draft, approved, sent, paid, cancelled |
+| Rechnungserstellung | Free lines or articles; quantities, unit prices, discounts |
+| Steuerlogik | Rates and EN 16931 categories (S/Z/E/AE) |
+| Nummernkreise | Sequential patterns (`{prefix}-{yyyy}-{####}`) |
+| PDF/A + ZUGFeRD | Human-readable PDF/A-3 with embedded CII |
+| E-Rechnung XML | Same CII extracted beside the PDF for pure XRechnung exchange |
+| Versand | Download always; optional SMTP (`skald.smtp`) |
+| Statusverwaltung | Draft → approved → sent / paid / cancelled |
+
+UI: header view **Rechnungen / Invoices**. Config: `skald` in [`config.example.yaml`](./config.example.yaml).
 
 ## Web UI
 
@@ -79,6 +81,7 @@ to the browser locale (`fr-BE`/`nl-BE` → French/Dutch).
 | **Ordner → Spalten** | Miller columns along the path (context without a full tree) |
 | **Aktivität** | Chronological document stream (newest first) |
 | **Archiv** | Shelved documents; archive moves the file under `Archiv/`; rules by age+type (`muninn.archive_rules`, optional auto) |
+| **Rechnungen** | SKALD outbound invoices (draft/approve, PDF/A+XML download) |
 | **Suche** | Always-visible header search (MUNINN FTS5); optional folder scope from Ordner view; type chips toggle English `type:` filters; `archived:yes` for archived hits |
 | Search loading | Spinner + status text while the query is in flight |
 | Type badges | Localized labels in the UI language; English `doc_type` key on hover / in the info drawer |
@@ -95,7 +98,7 @@ Search tokens are AND-combined. Wildcards: `Mega*` (prefix, FTS), `*suche` / `a?
 
 - Go 1.25+ for local builds with `GOTOOLCHAIN=local` (module targets Go 1.25+)
 - MUNINN search uses embedded SQLite FTS5 via pure-Go `modernc.org/sqlite` (no CGO); WAL + incremental sync
-- Optional: [Ollama](https://ollama.com) for HUGINN analysis
+- Optional: [Kronk](https://github.com/ardanlabs/kronk) (default HUGINN provider) or [Ollama](https://ollama.com) for local LLM analysis
 - Optional: Poppler (`pdftotext`, `pdftoppm`) for PDF text/render
 - Optional: Tesseract (+ language packs; see HUGINN section) for scanned PDF OCR
 - Optional: `antiword` / `catdoc` / `xls2csv` / `catppt` or LibreOffice for legacy Office binaries
@@ -144,61 +147,78 @@ docker run --rm -p 8787:8787 \
   heimdall:0.0.1
 ```
 
-### Ollama from inside Docker
+### LLM from inside Docker
 
 Heimdall talks to the LLM over HTTP. Typical setups:
 
-| Setup | `huginn.ollama_url` |
-|-------|---------------------|
-| Ollama on the host (Compose/Desktop) | `http://host.docker.internal:11434` |
-| Ollama Compose service (uncomment in `docker-compose.yml`) | `http://ollama:11434` |
-| Native Heimdall + local Ollama | `http://127.0.0.1:11434` |
+| Setup | Config |
+|-------|--------|
+| Kronk on the host (Compose/Desktop) | `huginn.kronk_url: http://host.docker.internal:11435` |
+| Ollama on the host | `huginn.provider: ollama`, `ollama_url: http://host.docker.internal:11434` |
+| Ollama Compose service (uncomment in `docker-compose.yml`) | `ollama_url: http://ollama:11434` |
+| Native Heimdall + local Kronk / Ollama | `http://127.0.0.1:11435` / `:11434` |
 
-`config.docker.yaml` already defaults to `host.docker.internal`.
+`config.docker.yaml` already defaults to `host.docker.internal` for the LLM URL — point it at Kronk or Ollama as needed.
 
 ## Install & configure AI clients (HUGINN)
 
-HUGINN does **not** embed a model. It calls an external LLM client over HTTP (adapter pattern). First provider: **Ollama**.
+HUGINN does **not** embed a model. It calls an external LLM over HTTP (adapter pattern).
 
-### 1. Install Ollama
+| Provider | Default port | Notes |
+|----------|--------------|--------|
+| **Kronk** (default in `config.example.yaml`) | `11435` | Go model server on llama.cpp; OpenAI-compatible API; Metal/CUDA/Vulkan/ROCm |
+| **Ollama** | `11434` | Still supported via `huginn.provider: ollama` |
 
-- macOS: [ollama.com/download](https://ollama.com/download) or `brew install ollama`
-- Linux: follow the install script on [ollama.com](https://ollama.com)
-- Windows: use the official installer
-
-Start the daemon (Desktop app or `ollama serve`). API default: `http://127.0.0.1:11434`.
-
-### 2. Pull text + vision models
-
-HUGINN uses **two** Ollama models:
+HUGINN uses **two** models in either case:
 
 - **Text** — classification, titles, optional OCR correction (office / pdf-text / Tesseract output)
 - **Vision** — only as OCR fallback when Tesseract is unavailable or insufficient
 
+### A. Kronk (recommended)
+
+1. Install: macOS/Linux `brew install ardanlabs/kronk/kronk` (see [ardanlabs/kronk](https://github.com/ardanlabs/kronk) for Windows/packages).
+2. Native libs + models (once):
+
 ```bash
-ollama serve   # if not already running
+kronk libs --local
+kronk model pull ggml-org/Qwen2.5-VL-3B-Instruct-Q8_0 --local   # vision
+kronk model pull unsloth/Qwen3-1.7B-Q4_K_M --local               # text
+kronk server start --detach --authorization-mode=open --processor=metal   # Linux GPU: cuda / vulkan / …
+```
+
+API: [http://127.0.0.1:11435](http://127.0.0.1:11435). List models: `kronk model list --local`.
+
+| Role | Model id | Notes |
+|------|----------|--------|
+| Text | `unsloth/Qwen3-1.7B-Q4_K_M` | Fast JSON classification |
+| Vision | `ggml-org/Qwen2.5-VL-3B-Instruct-Q8_0` | Scan/image OCR fallback (GGUF + mmproj) |
+
+3. Heimdall config:
+
+```yaml
+huginn:
+  enabled: true
+  provider: kronk
+  kronk_url: "http://127.0.0.1:11435"
+  # kronk_api_key: ""   # only if Kronk auth is enabled
+  vision_model: ggml-org/Qwen2.5-VL-3B-Instruct-Q8_0
+  text_model: unsloth/Qwen3-1.7B-Q4_K_M
+  timeout: 180s
+  max_pages: 5
+  workers: 1
+```
+
+Keep Kronk and Heimdall on the same machine for best latency (Metal on Apple Silicon when `--processor=metal`).
+
+### B. Ollama (alternative)
+
+```bash
+# install from https://ollama.com — then:
+ollama serve
 ollama pull llama3.2:3b
 ollama pull llama3.2-vision:11b
-```
-
-| Role | Model | Notes |
-|------|--------|--------|
-| Text | `llama3.2:3b` | **Default** — fast JSON classification for extracted text |
-| Vision | `llama3.2-vision:11b` | **Default** — scan/image OCR fallback on Apple Silicon |
-| Vision alt | `llava` | Works, weaker field extraction |
-| Vision alt | `qwen2.5vl` | Good alternative for vision OCR |
-
-List local models: `ollama list`.
-
-Quick verify script (checks both models):
-
-```bash
 ./scripts/verify-ollama.sh
 ```
-
-### 3. Configure Heimdall
-
-In `config.yaml` / `config.docker.yaml`:
 
 ```yaml
 huginn:
@@ -207,12 +227,13 @@ huginn:
   ollama_url: "http://127.0.0.1:11434"
   vision_model: llama3.2-vision:11b
   text_model: llama3.2:3b
-  timeout: 180s
-  max_pages: 5
-  workers: 1
 ```
 
-Apple Silicon: Ollama uses Metal automatically — keep models and Heimdall on the same machine for best latency.
+| Role | Model | Notes |
+|------|--------|--------|
+| Text | `llama3.2:3b` | Fast JSON classification |
+| Vision | `llama3.2-vision:11b` | Scan/image OCR fallback |
+| Vision alt | `llava` / `qwen2.5vl` | Weaker / good alternatives |
 
 ### 4. PDF support
 
@@ -275,7 +296,7 @@ python3 scripts/huginn-quality.py   # optional: bench accuracy vs filename hints
 
 ### Other clients later
 
-The provider interface is open for OpenAI-compatible endpoints, cloud APIs, or LM Studio. Only a new adapter is required; Heimdall stays unchanged.
+Kronk already uses the OpenAI chat API. Further providers (cloud APIs, LM Studio, …) only need a new adapter; Heimdall stays unchanged.
 
 ## Supported documents (VAKT)
 

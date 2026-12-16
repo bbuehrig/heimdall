@@ -4,6 +4,24 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versioning follows [Semantic Versioning](https://semver.org/).
 Current version: see `internal/version/version.go`.
 
+### 0.3.0 – SKALD outbound invoicing
+
+- **HUGINN**
+  - Provider **Kronk** (OpenAI-compatible HTTP on `:11435`) alongside Ollama;
+    `huginn.provider: kronk|ollama`, `kronk_url` / optional `kronk_api_key`.
+  - Example defaults: Qwen2.5-VL (vision) + Qwen3-1.7B (text) via Kronk catalog.
+- **SKALD**
+  - Outbound invoices: customers, articles, seller profile, number series under
+    `.heimdall/skald/` (JSON).
+  - Draft → approve workflow; approved invoices are immutable; corrections via
+    credit notes. Status: draft / approved / sent / paid / cancelled.
+  - On approve: allocate number, write **PDF/A-3 with embedded ZUGFeRD** plus
+    extracted **XRechnung CII XML** under `skald.output_dir` (default
+    `Ausgangsrechnungen/`) so VAKT versions them.
+  - UI view **Rechnungen / Invoices** with tabs for invoices, customers,
+    articles, seller/series; download PDF/XML always; optional SMTP send.
+  - API under `/api/skald/*`; config `skald.enabled` / `output_dir` / `smtp`.
+
 ### 0.2.0 – MUNINN Archive
 
 - **MUNINN Archive**

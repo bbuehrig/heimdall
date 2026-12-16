@@ -39,7 +39,24 @@ type Config struct {
 	Watch   WatchConfig  `yaml:"watch"`
 	Huginn  HuginnConfig `yaml:"huginn"`
 	Muninn  MuninnConfig `yaml:"muninn"`
+	Skald   SkaldConfig  `yaml:"skald"`
 	Log     LogConfig    `yaml:"log"`
+}
+
+// SkaldConfig controls outbound invoicing.
+type SkaldConfig struct {
+	Enabled   bool            `yaml:"enabled"`
+	OutputDir string          `yaml:"output_dir"`
+	SMTP      SkaldSMTPConfig `yaml:"smtp"`
+}
+
+// SkaldSMTPConfig is optional; empty host disables send (download still works).
+type SkaldSMTPConfig struct {
+	Host     string `yaml:"host"`
+	Port     int    `yaml:"port"`
+	User     string `yaml:"user"`
+	Password string `yaml:"password"`
+	From     string `yaml:"from"`
 }
 
 // MuninnConfig controls search/archive behaviour.
@@ -77,8 +94,10 @@ type WatchConfig struct {
 
 type HuginnConfig struct {
 	Enabled     bool     `yaml:"enabled"`
-	Provider    string   `yaml:"provider"` // ollama
+	Provider    string   `yaml:"provider"` // ollama | kronk
 	OllamaURL   string   `yaml:"ollama_url"`
+	KronkURL    string   `yaml:"kronk_url"`
+	KronkAPIKey string   `yaml:"kronk_api_key"` // optional Bearer token
 	VisionModel string   `yaml:"vision_model"`
 	// TextModel classifies/corrects from plain text (office, OCR output).
 	// Empty falls back to VisionModel for backward compatibility.
@@ -130,6 +149,7 @@ func DefaultConfig() Config {
 			Enabled:     true,
 			Provider:    "ollama",
 			OllamaURL:   "http://127.0.0.1:11434",
+			KronkURL:    "http://127.0.0.1:11435",
 			VisionModel: "llama3.2-vision:11b",
 			TextModel:   "llama3.2:3b",
 			Timeout:     Duration(180 * time.Second),
@@ -142,6 +162,11 @@ func DefaultConfig() Config {
 			AutoArchive:      false,
 			AutoArchiveEvery: Duration(24 * time.Hour),
 			ArchiveRules:     nil,
+		},
+		Skald: SkaldConfig{
+			Enabled:   true,
+			OutputDir: "Ausgangsrechnungen",
+			SMTP:      SkaldSMTPConfig{Port: 587},
 		},
 		Log: LogConfig{
 			Level: "info",
@@ -190,6 +215,9 @@ func (c *Config) applyDefaults() {
 	if c.Huginn.OllamaURL == "" {
 		c.Huginn.OllamaURL = def.Huginn.OllamaURL
 	}
+	if c.Huginn.KronkURL == "" {
+		c.Huginn.KronkURL = def.Huginn.KronkURL
+	}
 	if c.Huginn.VisionModel == "" {
 		c.Huginn.VisionModel = def.Huginn.VisionModel
 	}
@@ -214,5 +242,18 @@ func (c *Config) applyDefaults() {
 	}
 	if c.Muninn.AutoArchiveEvery == 0 {
 		c.Muninn.AutoArchiveEvery = def.Muninn.AutoArchiveEvery
+	}
+	// Missing skald section (older configs): turn the module on with defaults.
+	skaldAbsent := !c.Skald.Enabled &&
+		strings.TrimSpace(c.Skald.OutputDir) == "" &&
+		strings.TrimSpace(c.Skald.SMTP.Host) == ""
+	if strings.TrimSpace(c.Skald.OutputDir) == "" {
+		c.Skald.OutputDir = def.Skald.OutputDir
+	}
+	if c.Skald.SMTP.Port == 0 {
+		c.Skald.SMTP.Port = def.Skald.SMTP.Port
+	}
+	if skaldAbsent {
+		c.Skald.Enabled = true
 	}
 }

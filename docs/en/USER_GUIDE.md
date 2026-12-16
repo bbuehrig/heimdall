@@ -13,6 +13,7 @@ German handbook: [`../de/BENUTZERHANDBUCH.md`](../de/BENUTZERHANDBUCH.md).
 - Browse documents as a **timeline** or by **folder** (as on disk)
 - **Search** titles, tags, paths, and full text
 - **Archive** documents you are done with (file moves under `Archiv/`, hidden from Activity)
+- Create **outbound invoices** (SKALD: PDF/A ZUGFeRD + XRechnung XML)
 - **Open** a file in your usual app (Word, Preview, Excel, …)
 - **Reveal** it in Finder / Explorer
 - See **AI results**: type, title, tags, extracted fields, OCR text
@@ -54,9 +55,13 @@ Newest documents first. Good for “what just arrived?” and for catching up af
 
 Shelved documents. Use **Archive** in the document drawer to move a file under `Archiv/` (config: `muninn.archive_dir`) and remove it from Activity. **Restore from archive** moves it back. Search from this view includes `archived:yes` automatically.
 
-**Rules (age + type):** open **Settings** in the header to edit rules (types + `older_than` like `365d` / `10y`), auto-apply, and the archive folder. Changes are stored under `.heimdall/archive_settings.json` and override YAML. Age uses the extracted document date when present, otherwise the ingest date. In the Archive view use **Preview rules** / **Apply rules**.
+**Rules (age + type):** in config under `muninn.archive_rules` (types + `older_than` like `365d` / `10y`, optional `auto_archive`). Age uses the extracted document date when present, otherwise the ingest date. Archive folder and auto-apply also via **Settings**.
 
-![Archive view with Preview rules / Apply rules](../images/06-archive.png)
+![Archive view](../images/06-archive.png)
+
+### Invoices (SKALD)
+
+Outbound invoices: set **Seller and layout** under **Settings → Invoicing**, then manage **Customers**/**Articles** in the Invoices view. Drafts open in a **full-screen editor** with **PDF preview** (ENTWURF watermark). **Approve** allocates the number and writes a **PDF/A with ZUGFeRD** plus **XRechnung XML** under `Ausgangsrechnungen/`. Download always; e-mail only with `skald.smtp`. Approved invoices are immutable — use a **credit note** for corrections.
 
 ### Folder layout
 
@@ -208,10 +213,11 @@ docker compose up --build
 | `watch.paths` | Folders to watch (empty = `data_dir`) |
 | `http.addr` | UI address (default `127.0.0.1:8787`) |
 | `huginn.enabled` | Turn AI analysis on/off |
-| `huginn.text_model` / `vision_model` | Ollama models |
+| `huginn.provider` | `kronk` (default in example) or `ollama` |
+| `huginn.text_model` / `vision_model` | Kronk GGUF ids or Ollama tags |
 | `watch.ignore_patterns` | Skip noise (e.g. `**/website/**`) |
 | `muninn.archive_dir` / `archive_rules` | Archive folder and age/type rules (Settings UI overrides YAML) |
 
-For analysis you typically need **Ollama** plus optional **Poppler** / **Tesseract** for PDFs and scans. Verify models with `./scripts/verify-ollama.sh`.
+For analysis you typically need **Kronk** (`kronk server start`, port 11435) or **Ollama**, plus optional **Poppler** / **Tesseract** for PDFs and scans. With Ollama, verify models via `./scripts/verify-ollama.sh`.
 
 Documents and versions live next to your files under `.heimdall/` — safe to back up with the rest of the folder.

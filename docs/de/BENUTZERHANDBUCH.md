@@ -13,6 +13,7 @@ English guide: [`../en/USER_GUIDE.md`](../en/USER_GUIDE.md).
 - Dokumente als **Zeitleiste** oder nach **Ordner** (wie auf der Festplatte) durchsuchen
 - In Titeln, Tags, Pfaden und Volltext **suchen**
 - Dokumente **archivieren** (Datei nach `Archiv/`, aus der Aktivität ausgeblendet)
+- **Ausgangsrechnungen** erstellen (SKALD: PDF/A ZUGFeRD + XRechnung-XML)
 - Eine Datei in der gewohnten App **öffnen** (Word, Vorschau, Excel, …)
 - Im Finder / Explorer **zeigen**
 - **KI-Ergebnisse** sehen: Typ, Titel, Tags, extrahierte Felder, OCR-Text
@@ -54,9 +55,13 @@ Neueste Dokumente zuerst. Gut für „Was ist gerade angekommen?“ und zum Nach
 
 Abgelegte Dokumente. Im Info-Drawer **Archivieren**: Datei nach `Archiv/` (Config: `muninn.archive_dir`), weg aus der Aktivität. **Aus Archiv holen** stellt den alten Pfad wieder her. Suche aus dieser Ansicht ergänzt automatisch `archived:yes`.
 
-**Regeln (Alter + Typ):** über **Einstellungen** in der Kopfzeile (Typen + `older_than` wie `365d` / `10y`, Auto-Anwenden, Archiv-Ordner). Speichern legt `.heimdall/archive_settings.json` an und überschreibt die YAML. Alter = extrahiertes Dokumentdatum, sonst Anlagedatum. In der Archiv-Ansicht: **Regeln prüfen** / **Regeln anwenden**.
+**Regeln (Alter + Typ):** in der Config unter `muninn.archive_rules` (Typen + `older_than` wie `365d` / `10y`, optional `auto_archive`). Alter = extrahiertes Dokumentdatum, sonst Anlagedatum. Archiv-Ordner und Auto-Anwenden auch über **Einstellungen**.
 
-![Ansicht Archiv mit Regeln prüfen/anwenden](../images/06-archive.png)
+![Ansicht Archiv](../images/06-archive.png)
+
+### Rechnungen (SKALD)
+
+Ausgangsrechnungen: **Absender und Layout** unter **Einstellungen → Rechnungen**, dann **Kunden**/**Artikel** in der Ansicht Rechnungen. Entwürfe öffnen im **Vollbild-Editor** mit **PDF-Vorschau** (Wasserzeichen ENTWURF). **Freigeben** vergibt die Nummer und schreibt unter `Ausgangsrechnungen/` eine **PDF/A mit ZUGFeRD** plus **XRechnung-XML**. Download immer; E-Mail nur mit `skald.smtp`. Freigegebene Rechnungen sind unveränderlich — Korrekturen über **Gutschrift**.
 
 ### Ordner-Layout
 
@@ -208,10 +213,11 @@ docker compose up --build
 | `watch.paths` | Überwachte Ordner (leer = `data_dir`) |
 | `http.addr` | UI-Adresse (Standard `127.0.0.1:8787`) |
 | `huginn.enabled` | KI-Analyse ein/aus |
-| `huginn.text_model` / `vision_model` | Ollama-Modelle |
+| `huginn.provider` | `kronk` (Beispiel-Default) oder `ollama` |
+| `huginn.text_model` / `vision_model` | Kronk-GGUF-IDs oder Ollama-Tags |
 | `watch.ignore_patterns` | Rauschen auslassen (z. B. `**/website/**`) |
 | `muninn.archive_dir` / `archive_rules` | Archiv-Ordner und Alters-/Typ-Regeln (UI-Einstellungen überschreiben die YAML) |
 
-Für die Analyse brauchst du typischerweise **Ollama**, optional **Poppler** / **Tesseract** für PDFs und Scans. Modelle prüfen: `./scripts/verify-ollama.sh`.
+Für die Analyse brauchst du typischerweise **Kronk** (`kronk server start`, Port 11435) oder **Ollama**, optional **Poppler** / **Tesseract** für PDFs und Scans. Bei Ollama: `./scripts/verify-ollama.sh`.
 
 Dokumente und Versionen liegen neben deinen Dateien unter `.heimdall/` — mit dem Ordner mit sichern.

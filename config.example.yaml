@@ -27,14 +27,14 @@ watch:
 
 huginn:
   enabled: true
-  provider: ollama
+  # ollama | kronk (OpenAI-compatible model server on :11435)
+  provider: kronk
   ollama_url: "http://127.0.0.1:11434"
-  # Vision model for image/scan OCR fallback (verified: llama3.2-vision:11b)
-  # Alternatives: llava (weaker OCR), qwen2.5vl
-  vision_model: llama3.2-vision:11b
-  # Text model for classification / OCR correction from extracted plain text
-  # (office, pdf-text, tesseract). Faster and more reliable than vision for JSON.
-  text_model: llama3.2:3b
+  kronk_url: "http://127.0.0.1:11435"
+  # kronk_api_key: ""   # only if Kronk auth is enabled
+  # Kronk catalog models (GGUF). For Ollama use tags like llama3.2-vision:11b / llama3.2:3b.
+  vision_model: ggml-org/Qwen2.5-VL-3B-Instruct-Q8_0
+  text_model: unsloth/Qwen3-1.7B-Q4_K_M
   timeout: 180s
   max_pages: 5
   workers: 1
@@ -58,5 +58,16 @@ muninn:
   #     older_than: 10y
   #   - older_than: 5y   # any remaining type
 
+skald:
+  # Outbound invoicing (PDF/A ZUGFeRD + XRechnung XML under output_dir).
+  enabled: true
+  output_dir: Ausgangsrechnungen
+  # Optional SMTP — leave host empty to download/export only (manual send).
+  smtp:
+    host: ""
+    port: 587
+    user: ""
+    password: ""
+    from: ""
 log:
   level: info
