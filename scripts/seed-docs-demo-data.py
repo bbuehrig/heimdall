@@ -311,6 +311,196 @@ def main() -> None:
         encoding="utf-8",
     )
 
+    # --- SKALD demo master data (fake names only) ---
+    skald = ROOT / ".heimdall" / "skald"
+    for sub in ("customers", "articles", "projects", "invoices", "tasks", "time_entries"):
+        (skald / sub).mkdir(parents=True, exist_ok=True)
+
+    cust_id = "demo-cust-nordlicht"
+    art_svc = "demo-art-beratung"
+    art_prod = "demo-art-domain"
+    proj_id = "demo-proj-website"
+    task_id = "demo-task-redesign"
+    te_id = "demo-te-1"
+    inv_draft = "demo-inv-draft"
+
+    def write_skald(rel: str, obj: dict) -> None:
+        (skald / rel).write_text(json.dumps(obj, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    write_skald(
+        "seller.json",
+        {
+            "name": "Nordlicht GmbH",
+            "street": "Hafenstraße 12",
+            "postal_code": "20457",
+            "city": "Hamburg",
+            "country_code": "DE",
+            "email": "rechnung@nordlicht.example",
+            "vat_id": "DE123456789",
+            "iban": "DE89370400440532013000",
+            "bic": "COBADEFFXXX",
+            "show_sender_line": True,
+            "show_logo": False,
+            "default_tax_rate": "19",
+            "tax_rates": ["0", "7", "19"],
+            "default_currency": "EUR",
+            "payment_means_code": "30",
+            "intro_text": "vielen Dank für Ihren Auftrag.",
+            "payment_text": "Bitte überweisen Sie den Betrag innerhalb von 14 Tagen.",
+            "closing_name": "Nordlicht GmbH",
+        },
+    )
+    write_skald(
+        "series.json",
+        {
+            "prefix": "R",
+            "pattern": "{prefix}-{#####}",
+            "next_number": 100,
+            "year_reset": False,
+            "product": {"prefix": "ART", "pattern": "{prefix}-{####}", "next_number": 1},
+            "service": {"prefix": "DL", "pattern": "{prefix}-{####}", "next_number": 1},
+        },
+    )
+    write_skald("settings.json", {"output_dir": "Ausgangsrechnungen"})
+    write_skald(
+        f"customers/{cust_id}.json",
+        {
+            "id": cust_id,
+            "number": "K-00001",
+            "name": "Hafen Contoso AG",
+            "street": "Kaiweg 3",
+            "postal_code": "20459",
+            "city": "Hamburg",
+            "country_code": "DE",
+            "email": "einkauf@contoso.example",
+            "vat_id": "DE987654321",
+            "payment_terms_days": 14,
+            "created_at": now.isoformat().replace("+00:00", "Z"),
+            "updated_at": now.isoformat().replace("+00:00", "Z"),
+        },
+    )
+    write_skald(
+        f"articles/{art_svc}.json",
+        {
+            "id": art_svc,
+            "kind": "service",
+            "sku": "DL-0001",
+            "description": "Beratung Web",
+            "unit": "HUR",
+            "unit_price": "95.00",
+            "tax_rate": "19",
+            "tax_category": "S",
+            "created_at": now.isoformat().replace("+00:00", "Z"),
+            "updated_at": now.isoformat().replace("+00:00", "Z"),
+        },
+    )
+    write_skald(
+        f"articles/{art_prod}.json",
+        {
+            "id": art_prod,
+            "kind": "product",
+            "sku": "ART-0001",
+            "description": "Domain .de (Jahr)",
+            "unit": "C62",
+            "unit_price": "12.50",
+            "tax_rate": "19",
+            "tax_category": "S",
+            "created_at": now.isoformat().replace("+00:00", "Z"),
+            "updated_at": now.isoformat().replace("+00:00", "Z"),
+        },
+    )
+    write_skald(
+        f"projects/{proj_id}.json",
+        {
+            "id": proj_id,
+            "name": "Website Redesign",
+            "customer_id": cust_id,
+            "article_ids": [art_svc, art_prod],
+            "budget_qty": "40",
+            "budget_unit": "HUR",
+            "created_at": now.isoformat().replace("+00:00", "Z"),
+            "updated_at": now.isoformat().replace("+00:00", "Z"),
+        },
+    )
+    started = now - timedelta(hours=3)
+    stopped = now - timedelta(hours=1, minutes=45)
+    write_skald(
+        f"tasks/{task_id}.json",
+        {
+            "id": task_id,
+            "project_id": proj_id,
+            "customer_id": cust_id,
+            "service_article_id": art_svc,
+            "title": "Startseite Layout",
+            "status": "open",
+            "segments": [
+                {
+                    "started_at": (started - timedelta(days=1)).isoformat().replace("+00:00", "Z"),
+                    "stopped_at": (started - timedelta(days=1) + timedelta(hours=1, minutes=20)).isoformat().replace(
+                        "+00:00", "Z"
+                    ),
+                }
+            ],
+            "created_at": (now - timedelta(days=1)).isoformat().replace("+00:00", "Z"),
+            "updated_at": now.isoformat().replace("+00:00", "Z"),
+        },
+    )
+    write_skald(
+        f"time_entries/{te_id}.json",
+        {
+            "id": te_id,
+            "task_id": "demo-task-done",
+            "project_id": proj_id,
+            "customer_id": cust_id,
+            "service_article_id": art_svc,
+            "title": "Kickoff Workshop",
+            "started_at": started.isoformat().replace("+00:00", "Z"),
+            "stopped_at": stopped.isoformat().replace("+00:00", "Z"),
+            "minutes": 90,
+            "billable": True,
+            "created_at": stopped.isoformat().replace("+00:00", "Z"),
+            "updated_at": stopped.isoformat().replace("+00:00", "Z"),
+        },
+    )
+    write_skald(
+        f"invoices/{inv_draft}.json",
+        {
+            "id": inv_draft,
+            "status": "draft",
+            "customer_id": cust_id,
+            "project_id": proj_id,
+            "currency": "EUR",
+            "issue_date": now.strftime("%Y-%m-%d"),
+            "due_date": (now + timedelta(days=14)).strftime("%Y-%m-%d"),
+            "subject": "Website Redesign — März",
+            "lines": [
+                {
+                    "article_id": art_svc,
+                    "description": "Kickoff Workshop",
+                    "quantity": "1.5",
+                    "unit": "HUR",
+                    "unit_price": "95.00",
+                    "tax_rate": "19",
+                    "tax_category": "S",
+                    "time_entry_ids": [te_id],
+                },
+                {
+                    "article_id": art_prod,
+                    "description": "Domain .de (Jahr)",
+                    "quantity": "1",
+                    "unit": "C62",
+                    "unit_price": "12.50",
+                    "tax_rate": "19",
+                    "tax_category": "S",
+                },
+            ],
+            "totals": {"net": "155.00", "tax": "29.45", "gross": "184.45"},
+            "artifacts": {},
+            "created_at": now.isoformat().replace("+00:00", "Z"),
+            "updated_at": now.isoformat().replace("+00:00", "Z"),
+        },
+    )
+
     cfg = Path("/tmp/heimdall-demo-config.yaml")
     cfg.write_text(
         f"""data_dir: {ROOT}
@@ -327,6 +517,7 @@ watch:
     - ".heimdall"
     - ".DS_Store"
     - "Archiv"
+    - "Ausgangsrechnungen"
 
 muninn:
   archive_dir: Archiv
@@ -349,6 +540,10 @@ huginn:
   workers: 1
   correct_ocr: false
 
+skald:
+  enabled: true
+  output_dir: Ausgangsrechnungen
+
 log:
   level: warn
 """,
@@ -356,6 +551,7 @@ log:
     )
     print("demo root", ROOT)
     print("docs", len(list(DOCS.glob("*.json"))), "archived", archived_n)
+    print("skald customers/articles/projects seeded")
     print("config", cfg)
 
 

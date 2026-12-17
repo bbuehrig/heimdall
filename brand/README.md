@@ -64,7 +64,7 @@ Active today for document search (SQLite FTS5) and archive (soft-flag + move und
   <img src="skald-logo.jpg" alt="SKALD logo" width="260" />
 </p>
 
-Planned module for outbound invoicing (PDF, XRechnung / ZUGFeRD), with GoBD-oriented immutable documentation.
+Outbound invoicing module (PDF/A ZUGFeRD + XRechnung XML), with GoBD-oriented immutable documentation after approve.
 
 ## Architecture diagram
 
@@ -72,7 +72,7 @@ Planned module for outbound invoicing (PDF, XRechnung / ZUGFeRD), with GoBD-orie
   <img src="architecture.svg" alt="Heimdall module architecture" width="720" />
 </p>
 
-Shows how VAKT, Heimdall core, HUGINN, MUNINN (FTS search), and planned BIFROST / SKALD relate to the filesystem store. Used in the main [README](../README.md).
+Shows how VAKT, Heimdall core, HUGINN, MUNINN (FTS search + archive), and SKALD relate to the filesystem store; BIFROST remains planned (dashed). Used in the main [README](../README.md).
 
 ## Asset index
 

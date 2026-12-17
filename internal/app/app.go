@@ -166,11 +166,16 @@ func (a *App) Run(ctx context.Context) error {
 			}
 		},
 		SearchDocuments: func(q, pathPrefix string) (any, error) {
-			return a.muninn.Search(q, muninn.Options{PathPrefix: pathPrefix})
+			res, err := a.muninn.Search(q, muninn.Options{PathPrefix: pathPrefix})
+			if err != nil {
+				return nil, err
+			}
+			return a.mergeSkaldSearch(q, pathPrefix, res), nil
 		},
 		StreamSearchDocuments: func(ctx context.Context, q, pathPrefix string, emit func(any) error) error {
+			skaldHits := a.skaldSearchHits(q, pathPrefix)
 			return a.muninn.StreamSearch(ctx, q, muninn.Options{PathPrefix: pathPrefix}, func(res storage.SearchResult) error {
-				return emit(res)
+				return emit(a.mergeSkaldHits(res, skaldHits))
 			})
 		},
 		GetDocument: func(id string) (any, error) {
@@ -470,6 +475,37 @@ func copyFileLocal(src, dst string) error {
 		return err
 	}
 	return out.Close()
+}
+
+func (a *App) skaldSearchHits(q, pathPrefix string) []storage.SearchHit {
+	if a.skald == nil || !a.skald.Enabled() {
+		return nil
+	}
+	if strings.TrimSpace(pathPrefix) != "" {
+		return nil // folder-scoped search stays document-only
+	}
+	hits, err := a.skald.Search(q)
+	if err != nil {
+		a.log.Warn("skald search failed", "err", err)
+		return nil
+	}
+	return hits
+}
+
+func (a *App) mergeSkaldSearch(q, pathPrefix string, res storage.SearchResult) storage.SearchResult {
+	return a.mergeSkaldHits(res, a.skaldSearchHits(q, pathPrefix))
+}
+
+func (a *App) mergeSkaldHits(res storage.SearchResult, skaldHits []storage.SearchHit) storage.SearchResult {
+	if len(skaldHits) == 0 {
+		return res
+	}
+	merged := make([]storage.SearchHit, 0, len(skaldHits)+len(res.Hits))
+	merged = append(merged, skaldHits...)
+	merged = append(merged, res.Hits...)
+	res.Hits = merged
+	res.Total = len(merged)
+	return res
 }
 
 func fanOutEvents(ctx context.Context, in <-chan vakt.Event, outs ...chan<- vakt.Event) {

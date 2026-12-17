@@ -1,223 +1,256 @@
 # Heimdall Benutzerhandbuch
 
-**DOCUMENT INTELLIGENCE** — Dokumente finden, öffnen und verstehen. Die Dateien bleiben auf Festplatte oder NAS; Heimdall überwacht Ordner, versioniert sie und analysiert sie mit lokaler KI (Ollama).
+**DOCUMENT INTELLIGENCE** — Dokumente finden, öffnen und verstehen. Dateien bleiben auf Festplatte oder NAS; Heimdall überwacht Ordner, versioniert sie und analysiert sie mit lokaler KI. Ausgangsrechnungen erstellst du mit **SKALD**.
 
-Dieses Handbuch öffnest du jederzeit über **Hilfe** in der Kopfzeile (Umschalter **DE** / **EN** im Drawer).
+Dieses Handbuch öffnest du über **Hilfe** in der Kopfzeile (Umschalter **DE** / **EN**). Die Hilfe springt zur Stelle für die aktuelle Ansicht.
 
-English guide: [`../en/USER_GUIDE.md`](../en/USER_GUIDE.md).
-
----
-
-## 1. Was du tun kannst
-
-- Dokumente als **Zeitleiste** oder nach **Ordner** (wie auf der Festplatte) durchsuchen
-- In Titeln, Tags, Pfaden und Volltext **suchen**
-- Dokumente **archivieren** (Datei nach `Archiv/`, aus der Aktivität ausgeblendet)
-- **Ausgangsrechnungen** erstellen (SKALD: PDF/A ZUGFeRD + XRechnung-XML)
-- Eine Datei in der gewohnten App **öffnen** (Word, Vorschau, Excel, …)
-- Im Finder / Explorer **zeigen**
-- **KI-Ergebnisse** sehen: Typ, Titel, Tags, extrahierte Felder, OCR-Text
-- **Versionen** bei Änderungen nachverfolgen und bei Bedarf wiederherstellen
-- Den **Analyse-Fortschritt** beobachten, während neue Dateien klassifiziert werden
-
-Du lädst nichts in eine Cloud hoch: Heimdall arbeitet auf Ordnern, die du schon nutzt.
+English: [`../en/USER_GUIDE.md`](../en/USER_GUIDE.md).
 
 ---
 
-## 2. Erste Schritte
+## 1. Überblick und Navigation {#help-overview}
 
-1. Heimdall starten (siehe [Installation und Konfiguration](#8-installation-und-konfiguration), falls nötig).
-2. Im Browser [http://127.0.0.1:8787](http://127.0.0.1:8787) öffnen.
-3. **Sprache** in der Kopfzeile wählen (wird gespeichert).
-4. Dokumente in den überwachten Ordner legen (oft `./data` oder der Pfad in der Config).
-5. Bei vielen Dateien den Fortschrittsbalken (**erledigt / gesamt**) abwarten.
-6. Heimdall startet standardmäßig in **Ordner**. Für die neuesten Dateien auf **Aktivität** wechseln oder die **Suche** nutzen.
+Heimdall ist lokal: keine Cloud-Pflicht. Rechts unten zeigt die **Statuszeile** Online-Status, Version und KI-Modell.
 
-Deine letzte Ansicht, der Ordnerpfad, das Ordner-Layout (Inhalt/Spalten) und die Suche werden im Browser **gemerkt** — nach Reload oder Heimdall-Neustart machst du dort weiter, wo du aufgehört hast.
+### Linke Hauptnavigation
 
-Der Statustext neben den Buttons zeigt, dass Heimdall online ist und welche KI-Modelle konfiguriert sind.
+| Punkt | Inhalt |
+|-------|--------|
+| **Ordner** | Dateien: Modi **Inhalt** / **Spalten** / **Neueste** (Standard: Inhalt) |
+| **Archiv** | Abgelegte Dokumente |
+| **Rechnungen** | SKALD — Ausgangsrechnungen, Zeiten, Projekte, Kunden, Artikel |
 
-![Ansicht Aktivität mit neuesten Dokumenten](../images/01-activity.png)
-
----
-
-## 3. Ansichten
-
-### Ordner (Standard)
-
-Ein Ordner zur Zeit, mit Breadcrumbs und übergeordnetem Ordner (`..`) wie im Dateimanager. Das ist die Startansicht für neue Sitzungen. **Archivierte Dokumente erscheinen hier nicht** — dafür die Ansicht Archiv.
-
-### Aktivität
-
-Neueste Dokumente zuerst. Gut für „Was ist gerade angekommen?“ und zum Nachziehen nach einem Stapel neuer Dateien. Archivierte Dokumente fehlen hier.
-
-### Archiv
-
-Abgelegte Dokumente. Im Info-Drawer **Archivieren**: Datei nach `Archiv/` (Config: `muninn.archive_dir`), weg aus der Aktivität. **Aus Archiv holen** stellt den alten Pfad wieder her. Suche aus dieser Ansicht ergänzt automatisch `archived:yes`.
-
-**Regeln (Alter + Typ):** in der Config unter `muninn.archive_rules` (Typen + `older_than` wie `365d` / `10y`, optional `auto_archive`). Alter = extrahiertes Dokumentdatum, sonst Anlagedatum. Archiv-Ordner und Auto-Anwenden auch über **Einstellungen**.
-
-![Ansicht Archiv](../images/06-archive.png)
-
-### Rechnungen (SKALD)
-
-Ausgangsrechnungen: **Absender und Layout** unter **Einstellungen → Rechnungen**, dann **Kunden**/**Artikel** in der Ansicht Rechnungen. Entwürfe öffnen im **Vollbild-Editor** mit **PDF-Vorschau** (Wasserzeichen ENTWURF). **Freigeben** vergibt die Nummer und schreibt unter `Ausgangsrechnungen/` eine **PDF/A mit ZUGFeRD** plus **XRechnung-XML**. Download immer; E-Mail nur mit `skald.smtp`. Freigegebene Rechnungen sind unveränderlich — Korrekturen über **Gutschrift**.
-
-### Ordner-Layout
-
-- **Inhalt** — nur der aktuelle Ordner  
-- **Spalten** — Pfad als Miller-Spalten (Kontext ohne ganzen Baum)
-
-![Ansicht Ordner](../images/02-folders.png)
-
-Die Suche kann auf den aktuellen Ordner begrenzt werden (siehe [Suche](#5-suche)).
+Header und linkes Menü bleiben fest; nur der Hauptbereich scrollt.
 
 ### Kopfzeile
 
 | Element | Funktion |
 |---------|----------|
-| Sprache | UI-Sprache |
-| Fortschrittsbalken | Analyse **erledigt / gesamt**, während HUGINN arbeitet |
-| Status | Online / Version / Modell |
-| **Einstellungen** | Archiv-Regeln, Auto-Archiv, Archiv-Ordner |
-| **Hilfe** | Dieses Handbuch |
-| **Aktualisieren** | Dokumentliste neu laden |
+| Typ-Filter | Über dem Suchfeld — setzen `type:invoice` usw. |
+| Suche | Dauerhaft; Scope „Überall“ oder aktueller Ordner |
+| Fortschritt | Analyse erledigt / gesamt (HUGINN) |
+| **Einstellungen** | Sprache, Archiv, Rechnungen |
+| **Hilfe** | Dieses Handbuch (kontextbezogen) |
 
-![Einstellungen für Archiv-Regeln](../images/07-settings.png)
+![Ordner — Inhalt](../images/02-folders.png)
 
-![Hilfe-Drawer mit Benutzerhandbuch](../images/04-help.png)
+![Hilfe](../images/04-help.png)
+
+### Erste Schritte
+
+1. Heimdall starten (siehe [Installation](#7-installation-und-konfiguration)).
+2. Browser: [http://127.0.0.1:8787](http://127.0.0.1:8787).
+3. Sprache unter **Einstellungen** wählen.
+4. Dateien in den überwachten Ordner legen (oft `./data`).
+5. Analyse-Fortschritt in der Kopfzeile abwarten, wenn viele Dateien neu sind.
+6. Unter **Ordner** browseen oder **Neueste** für frisch angekommene Dateien.
+
+Ansicht, Ordnerpfad und Suche merkt der Browser.
 
 ---
 
-## 4. Mit einem Dokument arbeiten
+## 2. Ordner {#help-folders}
 
-Jede Zeile zeigt Titel (oder Dateiname), Typ-Badge, Pfad und Datum.
+Unter **Ordner** arbeitest du nur mit **Dateien** (keine Rechnungs-Stammdaten). Drei Layouts in der Ordner-Leiste:
 
-| Aktion | So geht’s |
-|--------|-----------|
-| Datei öffnen | Zeile anklicken oder **Mit App öffnen** im Info-Drawer |
-| Auf der Festplatte zeigen | Dateimanager-Icon / **Im Dateimanager zeigen** |
-| Details | Info-Icon → Seiten-Drawer |
-| Download | Im Drawer (Arbeitsdatei per HTTP) |
-| Archivieren / Aus Archiv holen | **Archivieren** bzw. **Aus Archiv holen** im Drawer |
-| Erneut analysieren | **Erneut analysieren** im Drawer |
-| Löschen | **Löschen** im Drawer (Datei + Metadaten + Versionen — mit Bestätigung) |
-
-### Info-Drawer
-
-Typische Inhalte:
-
-- Typ, Tags, Zusammenfassung  
-- Extrahierte Felder (Lieferant, Betrag, Datum, IBAN, … wenn erkannt)  
-- Volltext / OCR  
-- **Versionen**: Snapshot öffnen, Kopie in einer App öffnen oder als aktuelle Datei **wiederherstellen**  
-
-![Dokument-Info-Drawer](../images/05-document.png)
-
-Historische Versionen öffnen als Kopie — Speichern überschreibt das Original erst nach Wiederherstellen.
-
-### Badges
-
-Badges zeigen den Typ **in der UI-Sprache** (z. B. „Steuer“, „Rechnung“). Hover zeigt den englischen Schlüssel (`tax`, `invoice`, …).
-
-| Badge | Bedeutung |
+| Modus | Bedeutung |
 |-------|-----------|
-| ausstehend / pending | Noch in der Analyse-Warteschlange |
-| Rechnung, Beleg, Kontoauszug, Steuer, … | Dokumenttyp aus der Analyse |
-| unbekannt | Noch kein Typ (z. B. übersprungenes Asset) |
+| **Inhalt** (Standard) | Ein Ordner zur Zeit, Breadcrumbs und `..` wie im Dateimanager |
+| **Spalten** | Miller-Spalten entlang des Pfads — Kontext ohne kompletten Baum |
+| **Neueste** | Chronologische Liste aktiver Dokumente — „Was ist gerade angekommen?“ |
 
-Im Info-Drawer steht der lokalisierte Name und in Klammern der englische Schlüssel.
+### Neueste Dateien {#help-activity}
 
----
+Modus **Neueste**: nur Dateien, neueste zuerst — kein Rechnungs-Workflow.
 
-## 5. Suche
+**Archivierte** Dateien fehlen in allen Modi (dafür **Archiv**).
 
-Das Suchfeld sitzt dauerhaft in der Kopfzeile.
+![Ordner — Inhalt](../images/02-folders.png)
 
-- Wörter werden mit **UND** kombiniert (alle müssen passen).
-- Wildcards: `Mega*` (Präfix), `*rechnung`, `a?cme`.
-- Filter (Beispiele):
-  - `type:tax` — Dokumenttyp (**Werte immer englisch**: `tax`, `invoice`, … — nicht `steuer`)  
-  - `tag:steuer` — Tag (frei wählbar, oft in Dokumentsprache)  
-  - `path:rechnungen` — Pfadfragment  
-  - `archived:yes` — nur archivierte Dokumente (`archived:all` = beides)  
-- Unter dem Suchfeld: **Typ-Chips** (lokalisiert beschriftet). Klick setzt/entfernt `type:…` mit dem englischen Schlüssel.
-- Umlaute werden gefaltet (`ä` ↔ `ae`).
+![Ordner — Spalten](../images/14-folders-columns.png)
 
-### Ordner-Scope
+![Ordner — Neueste](../images/01-activity.png)
 
-In der Ansicht **Ordner** kannst du nur **unter dem aktuellen Ordner** suchen oder auf **Überall** umschalten. Der Scope-Button neben der Suche zeigt den Modus.
+### Dateien öffnen und Details
 
-![Suchergebnisse für type:tax / type:invoice](../images/03-search.png)
+| Aktion | Wo |
+|--------|-----|
+| Öffnen | Zeile oder „Mit App öffnen“ |
+| Im Finder/Explorer zeigen | Icon rechts |
+| Details / Versionen | Info-Icon |
+| Archivieren / Löschen / Erneut analysieren | Drawer |
 
-Treffer öffnest du wie in der Aktivität: Klick zum Öffnen, Info für Details.
+![Dokument-Info](../images/05-document.png)
 
----
+### Was im Hintergrund passiert (VAKT · HUGINN · MUNINN)
 
-## 6. Dokumenttypen
+Wenn du eine Datei in den überwachten Ordner legst:
 
-Die Analyse speichert einen **englischen** Typ (`tax`, `invoice`, …). Die UI zeigt ihn lokalisiert; Suche und Chips nutzen weiter die englischen Schlüssel. Titel und Tags sind oft in der Dokumentsprache.
+1. **VAKT** erkennt sie (Dateisystem-Events + Poll), legt eine Sidecar unter `.heimdall/docs/` an und speichert unveränderliche Snapshots unter `.heimdall/versions/` (Inhalts-Hash).
+2. **HUGINN** analysiert:
+   - Digitale PDFs: Text über Poppler (`pdftotext`)
+   - Scans / Bilder: OCR mit Tesseract, optional Vision-LLM
+   - Danach Klassifikation, Titel, Tags und Zusammenfassung über das Textmodell (**Kronk** oder **Ollama**)
+3. Der Klartext landet einmal auf der Sidecar und wird für Index und Klassifikation wiederverwendet.
+4. **MUNINN** aktualisiert den Volltextindex (SQLite FTS5 unter `.heimdall/muninn/`), damit die Kopfzeilen-Suche schnell bleibt.
 
-| Typ | Typische Dokumente |
-|-----|--------------------|
-| `invoice` | Rechnung (auch Steuerberater-Rechnungen) |
-| `receipt` | Quittung / Beleg |
-| `contract` | Vertrag, Leasing, Versicherungspolice / -antrag |
-| `letter` | Brief, Mahnung, Kündigung, Vollmacht |
-| `email` | E-Mail |
-| `id` | Ausweis / Reisepass |
-| `bank` | Kontoauszug |
-| `recruiting` | CV, Deckblatt, Bewerbungsunterlagen |
-| `tax` | Steuerbescheid, Steuererklärung, Finanzamt (keine Tipps/Rundschreiben) |
-| `other` | Angebot, Notiz, Tipps-Rundschreiben, SEPA-Mandat, Gewerbeanmeldung, … |
+In der Kopfzeile siehst du den **Analyse-Fortschritt** (erledigt / gesamt). Über den Drawer kannst du **Erneut analysieren**, wenn Titel oder Typ nicht passen.
 
-Wirkt ein Typ falsch: Dokument öffnen und **Erneut analysieren**, oder nach einem Heimdall-Update die Enrich-Regeln aktualisieren lassen.
+Operator-Details (Modelle, OCR-Sprachen, Config): Root-[`README.md`](../../README.md).
 
 ---
 
-## 7. Tipps für den Alltag
+## 3. Archiv {#help-archive}
 
-- Dateien in den überwachten Ordner legen; Heimdall erkennt Neu und Geändert automatisch.
-- Aussagekräftige Dateinamen helfen (z. B. `2024-03-Rechnung-Acme.pdf`) — bei Klassifikation und Suche.
-- Bei vielen Analysen die UI offen lassen: Fortschritt und Liste aktualisieren sich von selbst.
-- Mit `type:` und `tag:` Arbeitsmengen bilden (z. B. `type:tax` für Steuerbescheide).
-- Versionen nur wiederherstellen, wenn die aktuelle Arbeitsdatei ersetzt werden soll.
-- **Hilfe** zeigt immer das Handbuch der installierten Version.
+Abgelegte Dokumente. **Archivieren** verschiebt die Datei nach `Archiv/` und blendet sie unter Ordner aus. **Aus Archiv holen** stellt den alten Pfad wieder her. Versionen bleiben unter `.heimdall/versions/`.
+
+Regeln (Alter + Typ) unter **Einstellungen → Archiv** oder in der Config (`muninn.archive_rules`). Optional automatisches Anwenden in Intervallen.
+
+![Ansicht Archiv](../images/06-archive.png)
 
 ---
 
-## 8. Installation und Konfiguration
+## 4. Rechnungen (SKALD) {#help-skald}
 
-Kurzüberblick zum Starten. Details: Root-[`README.md`](../../README.md).
+Unter **Rechnungen** erscheint die Unterleiste — **nur** in diesem Hauptpunkt:
 
-### Start (nativ)
+**Rechnungen · Zeiten · Projekte · Kunden · Artikel/DL**
+
+SKALD ist das Gegenstück zur eingehenden Analyse: du **erstellst** Ausgangsrechnungen (PDF/A ZUGFeRD + XRechnung-XML). Freigegebene Dateien landen im Ausgabeordner (Standard `Ausgangsrechnungen/`), damit **VAKT** sie wie jedes andere Dokument versioniert.
+
+### 4.1 Zusammenhang der Bausteine
+
+```text
+Kunde
+  └── Projekt  (Kunde + erlaubte Artikel/Leistungen + optional Stundenbudget)
+        ├── Aufgaben / Zeiten  (Leistung + Titel, Timer → abgerechnete Zeiteinträge)
+        └── Rechnung           (Kunde, optional Projekt, Positionen aus Artikeln oder Zeiten)
+Artikel/DL
+  └── Produkte (Stück) und Dienstleistungen (meist Stunden) mit Preis & Steuer
+```
+
+| Baustein | Rolle |
+|----------|--------|
+| **Kunde** | Rechnungsempfänger (Adresse, USt-IdNr., Zahlungsziel) |
+| **Artikel/DL** | Vorlagen für Positionen: Produkt oder Dienstleistung mit SKU, Preis, Steuersatz |
+| **Projekt** | Arbeitspaket an einem Kunden; erlaubte Leistungen; optional Budget |
+| **Aufgabe / Zeit** | Tätigkeit am Projekt; Timer; **Fertig** → Zeiteintrag (15-Minuten-Rundung) |
+| **Rechnung** | Dokument an den Kunden; nach Freigabe unveränderlich (PDF/A + XML) |
+
+Einstellungen: Absender, Layout, Nummernkreise, Ausgabeordner unter **Einstellungen → Rechnungen**.
+
+### 4.2 Lifecycle einer Rechnung
+
+```text
+Entwurf  →  Freigeben  →  (optional bezahlt / Teilzahlung)
+                │
+                └─→ Gutschrift / Storno  (Original wird storniert)
+```
+
+| Status | Bedeutung |
+|--------|-----------|
+| Entwurf | Editierbar; PDF-Vorschau mit Wasserzeichen |
+| Freigegeben | Nummer vergeben; PDF/A + XML geschrieben; **unveränderlich** |
+| Bezahlt | Über „Zahlung erfassen“ (auch Teilbeträge) |
+| Storniert | Über Gutschrift |
+
+### 4.3 Kunden, Artikel, Projekte
+
+Tab **Kunden** → **Neuer Kunde**. Pflicht: Name und sinnvolle Adresse/E-Mail für XRechnung.
+
+![Kunden](../images/11-skald-customers.png)
+
+Tab **Artikel/DL**: Dienstleistung (oft Stunde `HUR`) oder Produkt. Ohne SKU vergibt Heimdall die nächste Nummer (`DL-…` / `ART-…`).
+
+![Artikel](../images/12-skald-articles.png)
+
+Tab **Projekte**: Name, Kunde, mindestens eine Leistung, optional Stundenbudget. Vom Projekt aus kannst du eine Rechnung starten.
+
+![Projekte](../images/10-skald-projects.png)
+
+### 4.4 Zeiterfassung
+
+Tab **Zeiten**.
+
+1. **Neue Aufgabe** — Projekt, Dienstleistung, Titel.
+2. **Start** / **Pause** — Timer in Segmenten.
+3. **Fertig** — Zeiteintrag mit 15-Minuten-Rundung und Stundensatz der Leistung.
+
+**Zeiteinträge**: Filter Offen / Abgerechnet / Alle; nach Kunde gruppiert. Offene Einträge auswählen → **Auswahl in Rechnung überführen**.
+
+![Zeiten](../images/09-skald-time.png)
+
+### 4.5 Rechnung erstellen
+
+**Variante A — manuell**
+
+1. Tab **Rechnungen** → **Neue Rechnung**.
+2. Kunde (oder über Projekt vorgeben), optional Projekt.
+3. Positionen hinzufügen (gern aus Artikel/DL).
+4. Speichern, Vorschau prüfen.
+5. **Freigeben** — PDF/A ZUGFeRD + XRechnung-XML im Ausgabeordner.
+
+**Variante B — aus Zeiten:** offene Einträge wählen → in Rechnung überführen → freigeben.
+
+**Variante C — vom Projekt:** Rechnung erstellen mit vorbelegtem Kunden/Projekt.
+
+![Rechnungsliste](../images/08-skald-invoices.png)
+
+![Rechnungseditor](../images/13-skald-invoice-editor.png)
+
+### 4.6 Nach der Freigabe
+
+| Aktion | Bedeutung |
+|--------|-----------|
+| Im Finder/Explorer zeigen | PDF am Speicherort |
+| PDF/A laden | Download |
+| Zahlung erfassen | Betrag; Teilzahlung möglich |
+| Gutschrift | Storno `{Nummer}-S` |
+
+Korrekturen nur über Gutschrift, nicht durch Editieren der freigegebenen Rechnung.
+
+---
+
+## 5. Suche (Kopfzeile) {#help-search}
+
+Das Suchfeld sitzt dauerhaft in der **Kopfzeile**; **Typ-Filter** liegen darüber.
+
+- Wörter = **UND**
+- Wildcards: `Mega*`, `*rechnung`, `a?cme`
+- Filter: `type:tax` (englische Typen!), `tag:…`, `path:…`, `archived:yes`
+- Bei **Überall** zusätzlich SKALD: Rechnungen, Kunden, Projekte, Artikel/DL, Aufgaben, Zeiten — Klick öffnet den Eintrag unter Rechnungen
+- Ordner-Kontext und `path:` / `archived:yes` beschränken die Suche auf Dateien
+
+![Suche](../images/03-search.png)
+
+---
+
+## 6. Einstellungen {#help-settings}
+
+| Bereich | Inhalt |
+|---------|--------|
+| Sprache | UI-Sprache (oben im Drawer) |
+| **Archiv** | Auto-Archiv, Intervall, Archiv-Ordner |
+| **Rechnungen** | Absender, Layout, Nummern, Ordner & Import |
+
+Nummernkreise getrennt für Rechnungen, Artikel und Dienstleistungen.
+
+![Einstellungen](../images/07-settings.png)
+
+---
+
+## 7. Installation und Konfiguration
+
+Kurzüberblick. Details: Root-[`README.md`](../../README.md).
 
 ```bash
 cp config.example.yaml config.yaml
-# watch.paths / huginn bei Bedarf setzen
 go run ./cmd/heimdall -config config.yaml
 # oder: make build && ./build/heimdall -config config.yaml
 ```
 
-### Start (Docker)
+Docker: `docker compose up --build`.
 
-```bash
-mkdir -p data
-docker compose up --build
-```
+Wichtige Keys: `watch.paths`, `http.addr`, `huginn.*`, `muninn.archive_*`, `skald.enabled` / `output_dir`.
 
-### Wichtige Einstellungen
-
-| Einstellung | Zweck |
-|-------------|--------|
-| `watch.paths` | Überwachte Ordner (leer = `data_dir`) |
-| `http.addr` | UI-Adresse (Standard `127.0.0.1:8787`) |
-| `huginn.enabled` | KI-Analyse ein/aus |
-| `huginn.provider` | `kronk` (Beispiel-Default) oder `ollama` |
-| `huginn.text_model` / `vision_model` | Kronk-GGUF-IDs oder Ollama-Tags |
-| `watch.ignore_patterns` | Rauschen auslassen (z. B. `**/website/**`) |
-| `muninn.archive_dir` / `archive_rules` | Archiv-Ordner und Alters-/Typ-Regeln (UI-Einstellungen überschreiben die YAML) |
-
-Für die Analyse brauchst du typischerweise **Kronk** (`kronk server start`, Port 11435) oder **Ollama**, optional **Poppler** / **Tesseract** für PDFs und Scans. Bei Ollama: `./scripts/verify-ollama.sh`.
-
-Dokumente und Versionen liegen neben deinen Dateien unter `.heimdall/` — mit dem Ordner mit sichern.
+Für die Analyse typischerweise **Kronk** oder **Ollama**, optional Poppler/Tesseract. Daten und Versionen liegen unter `.heimdall/` neben deinen Dateien.

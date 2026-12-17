@@ -16,11 +16,33 @@ Current version: see `internal/version/version.go`.
   - Draft → approve workflow; approved invoices are immutable; corrections via
     credit notes. Status: draft / approved / sent / paid / cancelled.
   - On approve: allocate number, write **PDF/A-3 with embedded ZUGFeRD** plus
-    extracted **XRechnung CII XML** under `skald.output_dir` (default
-    `Ausgangsrechnungen/`) so VAKT versions them.
-  - UI view **Rechnungen / Invoices** with tabs for invoices, customers,
-    articles, seller/series; download PDF/XML always; optional SMTP send.
+    extracted **XRechnung CII XML** under configurable output folder (default
+    `Ausgangsrechnungen/`, Settings or `skald.output_dir`) so VAKT versions them.
+  - Separate number series for **invoices**, **articles**, and **services**.
+  - Time tracking / tasks, projects with budgets, invoice-from-times; payment
+    dialog (partial or full); PDF-first invoice editor.
+  - UI view **Rechnungen / Invoices** with tabs invoices / time / projects /
+    customers / articles; download PDF/XML; optional SMTP send.
   - API under `/api/skald/*`; config `skald.enabled` / `output_dir` / `smtp`.
+- **UI**
+  - Language picker moved into **Settings**; health status in a bottom-right
+    status bar; type filter chips above search; Settings reorganized (Archive /
+    Invoicing with subtabs).
+  - **Contextual Help**: Help opens the handbook at the section for the current
+    view (Folders/Latest, Archive, Invoices, Search, Settings).
+  - Side-nav **Activity** removed; chronological files live under
+    **Folders → Latest / Neueste** (legacy UI state migrates automatically).
+    Folder chrome order: **Contents | Columns | Latest** (default Contents).
+  - App chrome: header and left nav stay fixed; only the main pane scrolls.
+  - Header search (Everywhere) also finds SKALD invoices, customers, projects,
+    articles, tasks, and time entries; click opens the matching Rechnungen panel.
+- **Documentation**
+  - EN/DE handbooks: Overview → Folders (AI/OCR) → Archive → Invoices →
+    Search → Settings → Install; detailed SKALD lifecycle and time billing.
+  - Screenshots `01`–`14` (folder modes + SKALD); regenerate via
+    `scripts/seed-docs-demo-data.py` + `scripts/capture-docs-screenshots.py`.
+  - Module architecture diagram: SKALD is an active solid path (BIFROST remains
+    planned/dashed).
 
 ### 0.2.0 – MUNINN Archive
 

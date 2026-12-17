@@ -4,15 +4,26 @@
 Prereq:
   1) python3 scripts/seed-docs-demo-data.py
   2) ./bin/heimdall -config /tmp/heimdall-demo-config.yaml
-     (or: go run ./cmd/heimdall -config /tmp/heimdall-demo-config.yaml)
-  3) pip/venv with playwright + browsers
+  3) venv with playwright + chromium
 """
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
-OUT = Path("/Users/bbu/projects/github/heimdall/docs/images")
+OUT = Path(__file__).resolve().parents[1] / "docs" / "images"
 BASE = "http://127.0.0.1:8788"
 OUT.mkdir(parents=True, exist_ok=True)
+
+
+def shot(page, name: str, wait_ms: int = 600) -> None:
+    page.wait_for_timeout(wait_ms)
+    page.screenshot(path=str(OUT / name))
+    print("wrote", name)
+
+
+def set_folder_mode(page, mode: str) -> None:
+    page.locator(f'[data-folder-mode="{mode}"]').click()
+    page.wait_for_timeout(700)
+
 
 with sync_playwright() as p:
     browser = p.chromium.launch(headless=True)
@@ -29,60 +40,100 @@ with sync_playwright() as p:
     page.goto(BASE + "/", wait_until="networkidle", timeout=60000)
     page.wait_for_timeout(1500)
 
-    # Default is folders — capture that first
+    # 02 Folders — Contents (default)
     page.locator('[data-view="folders"]').click()
-    page.wait_for_timeout(1000)
-    page.wait_for_selector(".folder-row, .doc-row", timeout=20000)
-    page.wait_for_timeout(500)
-    page.screenshot(path=str(OUT / "02-folders.png"))
-
-    # Activity
-    page.locator('[data-view="stream"]').click()
-    page.wait_for_selector(".doc-row", timeout=20000)
     page.wait_for_timeout(800)
-    page.screenshot(path=str(OUT / "01-activity.png"))
+    set_folder_mode(page, "browse")
+    page.wait_for_selector(".folder-row, .doc-row", timeout=20000)
+    shot(page, "02-folders.png")
 
-    # Search invoices
+    # 14 Folders — Columns
+    set_folder_mode(page, "columns")
+    page.wait_for_timeout(900)
+    shot(page, "14-folders-columns.png")
+
+    # 01 Folders — Latest (formerly Activity)
+    set_folder_mode(page, "recent")
+    page.wait_for_selector(".doc-row", timeout=20000)
+    shot(page, "01-activity.png", 800)
+
+    # 03 Search (type filters above field; Everywhere includes files)
     page.fill("#searchInput", "type:invoice")
     page.keyboard.press("Enter")
-    page.wait_for_timeout(2500)
-    page.screenshot(path=str(OUT / "03-search.png"))
+    page.wait_for_timeout(2200)
+    shot(page, "03-search.png")
     page.fill("#searchInput", "")
     page.keyboard.press("Escape")
-    page.wait_for_timeout(500)
-
-    page.locator('[data-view="stream"]').click()
-    page.wait_for_timeout(600)
-
-    page.locator("#helpBtn").click()
-    page.wait_for_selector(".help-doc", timeout=20000)
-    page.wait_for_timeout(700)
-    page.screenshot(path=str(OUT / "04-help.png"))
-    page.locator("#closeDrawer").click()
     page.wait_for_timeout(400)
 
-    # Prefer an invoice row for the detail drawer
+    page.locator('[data-view="folders"]').click()
+    set_folder_mode(page, "recent")
+    page.wait_for_timeout(500)
+
+    # 05 Document drawer
     if page.locator(".doc-row:has-text('Rechnung') .info-btn").count() > 0:
         page.locator(".doc-row:has-text('Rechnung') .info-btn").first.click()
     else:
         page.locator(".doc-row .info-btn").first.click()
     page.wait_for_selector("#drawerRoot.is-open #drawerBody", timeout=20000)
-    page.wait_for_timeout(1000)
-    page.screenshot(path=str(OUT / "05-document.png"))
+    shot(page, "05-document.png", 900)
     page.locator("#closeDrawer").click()
     page.wait_for_timeout(400)
 
-    # Archive view (shelved demo docs + rule buttons)
+    # 06 Archive
     page.locator('[data-view="archive"]').click()
-    page.wait_for_selector(".doc-row, .empty-state, #archiveRulesPreviewBtn", timeout=20000)
-    page.wait_for_timeout(1000)
-    page.screenshot(path=str(OUT / "06-archive.png"))
+    page.wait_for_selector(".doc-row, .empty, #archiveRulesPreviewBtn", timeout=20000)
+    shot(page, "06-archive.png", 900)
 
-    # Settings drawer (archive rules)
+    # 07 Settings
     page.locator("#settingsBtn").click()
-    page.wait_for_selector("#drawerRoot.is-open .settings-panel, #settingsSaveBtn", timeout=20000)
+    page.wait_for_selector("#drawerRoot.is-open #localeSelect", timeout=20000)
+    shot(page, "07-settings.png", 800)
+    page.locator("#closeDrawer").click()
+    page.wait_for_timeout(400)
+
+    # 04 Contextual help from Archive
+    page.locator("#helpBtn").click()
+    page.wait_for_selector(".help-doc, .help-context", timeout=20000)
+    shot(page, "04-help.png", 900)
+    page.locator("#closeDrawer").click()
+    page.wait_for_timeout(400)
+
+    # --- SKALD ---
+    page.locator('[data-view="skald"]').click()
+    page.wait_for_selector("#skaldChrome:not([hidden])", timeout=20000)
+    page.wait_for_timeout(1200)
+
+    page.locator('#skaldChrome [data-skald-panel="invoices"]').click()
+    page.wait_for_timeout(1000)
+    shot(page, "08-skald-invoices.png")
+
+    page.locator('#skaldChrome [data-skald-panel="time"]').click()
+    page.wait_for_timeout(1200)
+    shot(page, "09-skald-time.png")
+
+    page.locator('#skaldChrome [data-skald-panel="projects"]').click()
+    page.wait_for_timeout(1000)
+    shot(page, "10-skald-projects.png")
+
+    page.locator('#skaldChrome [data-skald-panel="customers"]').click()
+    page.wait_for_timeout(1000)
+    shot(page, "11-skald-customers.png")
+
+    page.locator('#skaldChrome [data-skald-panel="articles"]').click()
+    page.wait_for_timeout(1000)
+    shot(page, "12-skald-articles.png")
+
+    # Invoice editor (draft)
+    page.locator('#skaldChrome [data-skald-panel="invoices"]').click()
     page.wait_for_timeout(800)
-    page.screenshot(path=str(OUT / "07-settings.png"))
+    if page.locator(".skald-inv-row").count() > 0:
+        page.locator(".skald-inv-row").first.click()
+        page.wait_for_selector("#skaldEditor:not([hidden])", timeout=20000)
+        page.wait_for_timeout(1500)
+        shot(page, "13-skald-invoice-editor.png", 800)
+        page.locator("#skaldEditorBack").click()
+        page.wait_for_timeout(500)
 
     browser.close()
 

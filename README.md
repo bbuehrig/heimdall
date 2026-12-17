@@ -16,8 +16,8 @@ Brand assets (core + modules): [`brand/`](./brand/).
 |----------|--------|
 | English | [`docs/en/USER_GUIDE.md`](./docs/en/USER_GUIDE.md) — usage handbook |
 | Deutsch | [`docs/de/BENUTZERHANDBUCH.md`](./docs/de/BENUTZERHANDBUCH.md) — Benutzerhandbuch |
-| Screenshots | [`docs/images/`](./docs/images/) |
-| In the app | **Help** / **Hilfe** in the header (embedded DE/EN guides + screenshots) |
+| Screenshots | [`docs/images/`](./docs/images/) (`01`–`14`, incl. folder modes + SKALD) |
+| In the app | **Help** / **Hilfe** (contextual DE/EN guides + screenshots) |
 
 Index: [`docs/README.md`](./docs/README.md). Changelog: [`CHANGELOG.md`](./CHANGELOG.md).  
 Guides focus on **using** the UI; this README covers install, API, and operations.  
@@ -37,15 +37,15 @@ Keep CHANGELOG, README, and both guides updated together when behaviour changes.
 ### How the modules work together
 
 <p align="center">
-  <img src="brand/architecture.svg" alt="Heimdall module architecture: filesystem to VAKT to sidecars, Heimdall core UI/API, and HUGINN analysis via Kronk or Ollama" width="860" />
+  <img src="brand/architecture.svg" alt="Heimdall module architecture: filesystem to VAKT to sidecars, Heimdall core UI/API, HUGINN analysis, MUNINN search, and SKALD outbound invoicing" width="860" />
 </p>
 
 1. **VAKT** watches `watch.paths` (fsnotify + poll), ingests new/changed files, and writes sidecars + immutable snapshots under `.heimdall/`.
 2. **Heimdall core** serves the HTTP API and UI on top of that store (list, launch in default app, reveal in file manager, re-analyze, delete).
 3. **HUGINN** consumes ingest events: digital PDF text via Poppler, scans via Tesseract (vision LLM fallback), then classification/titles through a dedicated text model (Kronk OpenAI API or Ollama).
 4. **MUNINN** maintains a derived SQLite FTS5 index (`.heimdall/muninn/index.db`) for fast search at tens of thousands of documents; incremental sync on startup, updated on ingest/analyze/delete. Plain text is extracted once onto the sidecar and reused for index + classification.
-5. **BIFROST** (planned) exports/integrations (DATEV, …).
-6. **SKALD** creates outbound invoices (PDF/A ZUGFeRD + XRechnung XML), writes them under `Ausgangsrechnungen/` so VAKT versions them like any other document.
+5. **SKALD** creates outbound invoices (PDF/A ZUGFeRD + XRechnung XML), writes them under `Ausgangsrechnungen/` (or `skald.output_dir`) so VAKT versions them like any other document; master data lives under `.heimdall/skald/`.
+6. **BIFROST** (planned) exports/integrations (DATEV, …).
 
 ### SKALD — outbound invoicing
 
@@ -57,19 +57,20 @@ SKALD is the composing counterpart to HUGINN’s inbound analysis: customers, li
 | Artikel und Leistungen | Reusable invoice line items |
 | Rechnungserstellung | Free lines or articles; quantities, unit prices, discounts |
 | Steuerlogik | Rates and EN 16931 categories (S/Z/E/AE) |
-| Nummernkreise | Sequential patterns (`{prefix}-{yyyy}-{####}`) |
+| Nummernkreise | Invoice, article, and service series (`{prefix}-{yyyy}-{####}` / `{prefix}-{####}`) |
+| Zeiten / Projekte | Tasks with timer; bill unbilled time; project budgets |
 | PDF/A + ZUGFeRD | Human-readable PDF/A-3 with embedded CII |
 | E-Rechnung XML | Same CII extracted beside the PDF for pure XRechnung exchange |
 | Versand | Download always; optional SMTP (`skald.smtp`) |
-| Statusverwaltung | Draft → approved → sent / paid / cancelled |
+| Statusverwaltung | Draft → approved → paid (partial payments) / cancelled |
 
-UI: header view **Rechnungen / Invoices**. Config: `skald` in [`config.example.yaml`](./config.example.yaml).
+UI: side-nav **Rechnungen / Invoices**. Config: `skald` in [`config.example.yaml`](./config.example.yaml).
 
 ## Web UI
 
 Open [http://127.0.0.1:8787](http://127.0.0.1:8787) after start.
 
-The UI is multilingual (language picker in the header): German, English, Dutch,
+The UI is multilingual (language picker in **Settings**): German, English, Dutch,
 French, Spanish, Portuguese, Italian, Greek, Danish, Swedish, Polish, Russian,
 Ukrainian, Czech, Hungarian, Romanian, Turkish, Arabic, Chinese, Japanese,
 Korean, Hindi, and Nepali. Preference is stored in `localStorage` and falls back
@@ -79,10 +80,13 @@ to the browser locale (`fr-BE`/`nl-BE` → French/Dutch).
 |---------------|----------|
 | **Ordner → Inhalt** (default) | Browse one folder at a time; breadcrumbs + `..` match on-disk paths; last folder/view restored after reload |
 | **Ordner → Spalten** | Miller columns along the path (context without a full tree) |
-| **Aktivität** | Chronological document stream (newest first) |
+| **Ordner → Neueste** | Chronological file list (active documents only) |
 | **Archiv** | Shelved documents; archive moves the file under `Archiv/`; rules by age+type (`muninn.archive_rules`, optional auto) |
-| **Rechnungen** | SKALD outbound invoices (draft/approve, PDF/A+XML download) |
-| **Suche** | Always-visible header search (MUNINN FTS5); optional folder scope from Ordner view; type chips toggle English `type:` filters; `archived:yes` for archived hits |
+| **Rechnungen** | SKALD: invoices, time/tasks, projects, customers, articles; draft/approve; PDF/A+XML |
+| **Suche** | Header search (MUNINN FTS5 + SKALD entities when Everywhere); type chips **above** the field; optional folder scope; `archived:yes` |
+| **Einstellungen** | Language; Archive rules; Invoicing (seller, layout, number series, output folder, CSV) |
+| **Hilfe** | Embedded handbook; opens at the section for the current view |
+| Status bar | Bottom right: online / version / model |
 | Search loading | Spinner + status text while the query is in flight |
 | Type badges | Localized labels in the UI language; English `doc_type` key on hover / in the info drawer |
 | Row click / Mit App öffnen | In-place editor (`POST …/launch`: macOS Word/Excel/LibreOffice, else Finder; Linux LibreOffice/xdg-open; Windows start). Office→Pages/Numbers alone is refused with a warning |
@@ -92,7 +96,7 @@ to the browser locale (`fr-BE`/`nl-BE` → French/Dutch).
 | Delete | Confirmed `DELETE` removes working copy, sidecar, and versions |
 | Polling | Every ~8s; the list re-renders only when document content actually changed |
 
-Search tokens are AND-combined. Wildcards: `Mega*` (prefix, FTS), `*suche` / `a?cme` (glob via LIKE). Optional filters: `type:tax` / `type:invoice` (English type keys), `tag:steuer`, `path:rechnungen`. Umlauts are folded (`ä`↔`ae`). The claim in the product UI is **DOCUMENT INTELLIGENCE**.
+Search tokens are AND-combined. Wildcards: `Mega*` (prefix, FTS), `*suche` / `a?cme` (glob via LIKE). Optional filters: `type:tax` / `type:invoice` (English type keys), `tag:steuer`, `path:rechnungen`. Umlauts are folded (`ä`↔`ae`). Drive-wide search also matches SKALD invoices, customers, projects, articles, tasks, and time entries (`type:customer` / `type:rechnung` etc.). Folder scope stays file-only. The claim in the product UI is **DOCUMENT INTELLIGENCE**.
 
 ## Requirements
 
@@ -321,8 +325,8 @@ Analysis / search text today:
 - `GET /api/docs` — list embedded user guides
 - `GET /api/docs/{lang}` — guide markdown (`en` / `de`)
 - `GET /api/documents?archived=0|1|all` — default active only; `1` = archive; `all` = both
-- `GET /api/search?q=…&path_prefix=…` — MUNINN FTS5 (AND; wildcards; `type:` / `tag:` / `path:` / `archived:yes|all`; folder scope)
-- `GET /api/search/stream?q=…&path_prefix=…` — NDJSON stream of the same search (partial chunks, then `phase=done`)
+- `GET /api/search?q=…&path_prefix=…` — MUNINN FTS5 + SKALD hits when no `path_prefix` (AND; wildcards; `type:` / `tag:` / `path:` / `archived:yes|all`; folder scope)
+- `GET /api/search/stream?q=…&path_prefix=…` — NDJSON stream of the same search (partial chunks, then `phase=done`); SKALD hits have `source:"skald"` + `entity` / `entity_id`
 - `GET /api/documents/{id}`
 - `GET /api/documents/{id}/versions`
 - `GET /api/documents/{id}/versions/{n}/file` — immutable snapshot
@@ -399,8 +403,8 @@ Workflow: `.github/workflows/ci.yml`
 
 ```bash
 # after updating CHANGELOG.md + internal/version/version.go
-git tag v0.0.1
-git push origin v0.0.1
+git tag v0.3.0
+git push origin v0.3.0
 ```
 
 ## Config

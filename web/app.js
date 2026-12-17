@@ -181,8 +181,9 @@ const drawerRoot = document.getElementById("drawerRoot");
 const drawerBody = document.getElementById("drawerBody");
 const drawerTitle = document.getElementById("drawerTitle");
 
-function openDrawer({ help = false } = {}) {
+function openDrawer({ help = false, settings = false } = {}) {
   drawerRoot.classList.toggle("is-help", !!help);
+  drawerRoot.classList.toggle("is-settings", !!settings);
   const langSwitch = document.getElementById("helpLangSwitch");
   if (langSwitch) langSwitch.hidden = !help;
   drawerRoot.classList.add("is-open");
@@ -191,7 +192,7 @@ function openDrawer({ help = false } = {}) {
 }
 
 function closeDrawer() {
-  drawerRoot.classList.remove("is-open", "is-help");
+  drawerRoot.classList.remove("is-open", "is-help", "is-settings");
   const langSwitch = document.getElementById("helpLangSwitch");
   if (langSwitch) langSwitch.hidden = true;
   drawerRoot.setAttribute("aria-hidden", "true");
@@ -297,12 +298,11 @@ function renderMarkdown(src) {
       i += 1;
       continue;
     }
-    if (line.startsWith("### ")) {
-      html.push(`<h3>${inlineMarkdown(line.slice(4))}</h3>`);
-    } else if (line.startsWith("## ")) {
-      html.push(`<h2>${inlineMarkdown(line.slice(3))}</h2>`);
-    } else if (line.startsWith("# ")) {
-      html.push(`<h1>${inlineMarkdown(line.slice(2))}</h1>`);
+    const heading = line.match(/^(#{1,3})\s+(.+?)(?:\s+\{#([a-z0-9-]+)\})?\s*$/);
+    if (heading) {
+      const level = heading[1].length;
+      const idAttr = heading[3] ? ` id="${escapeHtml(heading[3])}"` : "";
+      html.push(`<h${level}${idAttr}>${inlineMarkdown(heading[2].trim())}</h${level}>`);
     } else if (/^---+$/.test(line.trim())) {
       html.push("<hr />");
     } else if (/^[-*] /.test(line)) {
@@ -333,8 +333,48 @@ function renderMarkdown(src) {
   return html.join("\n");
 }
 
+function helpSectionId() {
+  if (drawerRoot.classList.contains("is-settings")) return "help-settings";
+  if (currentView === "search") return "help-search";
+  switch (currentView) {
+    case "folders":
+      return folderMode === "recent" ? "help-activity" : "help-folders";
+    case "archive":
+      return "help-archive";
+    case "skald":
+      return "help-skald";
+    default:
+      return "help-overview";
+  }
+}
+
+function helpTopicLabel(sectionId) {
+  const key = {
+    "help-folders": "helpTopic_folders",
+    "help-activity": "helpTopic_activity",
+    "help-archive": "helpTopic_archive",
+    "help-skald": "helpTopic_skald",
+    "help-search": "helpTopic_search",
+    "help-settings": "helpTopic_settings",
+    "help-overview": "helpTopic_overview",
+  }[sectionId];
+  return t(key || "helpTopic_overview");
+}
+
+function scrollHelpToContext(sectionId) {
+  if (!sectionId) return;
+  const target = drawerBody.querySelector(`#${CSS.escape(sectionId)}`);
+  if (!target) return;
+  drawerBody.querySelectorAll(".help-target").forEach((el) => el.classList.remove("help-target"));
+  target.classList.add("help-target");
+  requestAnimationFrame(() => {
+    target.scrollIntoView({ block: "start", behavior: "smooth" });
+  });
+}
+
 async function openHelp(lang) {
   const chosen = lang || docsLangFromUI();
+  const sectionId = helpSectionId();
   drawerTitle.textContent = t("helpTitle");
   drawerBody.innerHTML = `<p class="empty">${escapeHtml(t("loading"))}</p>`;
   openDrawer({ help: true });
@@ -346,100 +386,274 @@ async function openHelp(lang) {
   try {
     const guide = await fetchJSON(`/api/docs/${encodeURIComponent(chosen)}`);
     drawerTitle.textContent = guide.title || t("helpTitle");
-    drawerBody.innerHTML = `<article class="help-doc">${renderMarkdown(guide.markdown || "")}</article>`;
+    const topic = helpTopicLabel(sectionId);
+    const banner = `<p class="help-context">${escapeHtml(t("helpContextBanner", { topic }))}</p>`;
+    drawerBody.innerHTML = `${banner}<article class="help-doc">${renderMarkdown(guide.markdown || "")}</article>`;
+    scrollHelpToContext(sectionId);
   } catch (err) {
     drawerBody.innerHTML = `<p class="empty">${escapeHtml(err.message || t("emptyError", { msg: "docs" }))}</p>`;
   }
 }
 
-function renderArchiveRuleRow(rule = {}, index = 0) {
-  const types = Array.isArray(rule.doc_types) ? rule.doc_types.join(", ") : "";
-  const age = rule.older_than || "";
-  return `
-    <div class="settings-rule" data-rule-index="${index}">
-      <label>
-        <span>${escapeHtml(t("settingsRuleTypes"))}</span>
-        <input type="text" class="settings-rule-types" value="${escapeHtml(types)}" placeholder="${escapeHtml(t("settingsDocTypesHint"))}" />
-      </label>
-      <label>
-        <span>${escapeHtml(t("settingsRuleAge"))}</span>
-        <input type="text" class="settings-rule-age" value="${escapeHtml(age)}" placeholder="365d" />
-      </label>
-      <button type="button" class="btn settings-rule-remove" data-i18n-fallback="${escapeHtml(t("settingsRemoveRule"))}">${escapeHtml(t("settingsRemoveRule"))}</button>
-    </div>`;
-}
-
 async function openSettings() {
   drawerTitle.textContent = t("settingsTitle");
   drawerBody.innerHTML = `<p class="empty">${escapeHtml(t("loading"))}</p>`;
-  openDrawer({ help: false });
+  openDrawer({ settings: true });
   try {
-    const s = await fetchJSON("/api/settings/archive");
-    const rules = Array.isArray(s.archive_rules) ? s.archive_rules : [];
+    const [s, seller, series, skaldSettings] = await Promise.all([
+      fetchJSON("/api/settings/archive"),
+      fetchJSON("/api/skald/seller").catch(() => null),
+      fetchJSON("/api/skald/series").catch(() => null),
+      fetchJSON("/api/skald/settings").catch(() => null),
+    ]);
+    const existingRules = Array.isArray(s.archive_rules) ? s.archive_rules : [];
+    const sv = seller || {};
+    const area = (k) => k.includes("text") || k === "footer_note";
+    const fieldHTML = (k) => {
+      const label = escapeHtml(t("skaldField_" + k) || k);
+      if (area(k)) {
+        return `<label class="settings-field"><span>${label}</span><textarea id="set_seller_${k}" rows="2">${escapeHtml(sv[k] || "")}</textarea></label>`;
+      }
+      return `<label class="settings-field"><span>${label}</span><input id="set_seller_${k}" value="${escapeHtml(sv[k] || "")}" /></label>`;
+    };
+    const sellerPartyFields = [
+      "name", "street", "postal_code", "city", "country_code", "email", "phone",
+      "contact_name", "website", "vat_id", "tax_number",
+    ];
+    const sellerBankFields = [
+      "iban", "bic", "bank_name", "account_holder", "managing_director", "register_number",
+    ];
+    const layoutAssetFields = ["logo_rel_path", "signature_rel_path", "closing_name"];
+    const layoutTextFields = ["intro_text", "payment_text", "footer_note"];
+    const taxRates = Array.isArray(sv.tax_rates) && sv.tax_rates.length ? sv.tax_rates : ["0", "7", "19"];
+    const outputDir = (skaldSettings && skaldSettings.output_dir) || "Ausgangsrechnungen";
     drawerBody.innerHTML = `
       <section class="settings-panel">
-        <h3>${escapeHtml(t("settingsArchiveHeading"))}</h3>
-        <p class="meta">${escapeHtml(t("settingsArchiveIntro"))}</p>
-        <label class="settings-check">
-          <input type="checkbox" id="settingsAutoArchive" ${s.auto_archive ? "checked" : ""} />
-          <span>${escapeHtml(t("settingsAutoArchive"))}</span>
+        <label class="settings-field settings-locale">
+          <span>${escapeHtml(t("language"))}</span>
+          <select id="localeSelect" aria-label="${escapeHtml(t("language"))}"></select>
         </label>
-        <label class="settings-field">
-          <span>${escapeHtml(t("settingsAutoEvery"))}</span>
-          <input type="text" id="settingsAutoEvery" value="${escapeHtml(s.auto_archive_every || "24h")}" />
-        </label>
-        <label class="settings-field">
-          <span>${escapeHtml(t("settingsArchiveDir"))}</span>
-          <input type="text" id="settingsArchiveDir" value="${escapeHtml(s.archive_dir || "Archiv")}" />
-        </label>
-        <h4>${escapeHtml(t("settingsRules"))}</h4>
-        <div id="settingsRulesList">${rules.map((r, i) => renderArchiveRuleRow(r, i)).join("") || renderArchiveRuleRow({}, 0)}</div>
-        <div class="drawer-actions settings-actions">
-          <button type="button" class="btn" id="settingsAddRuleBtn">${escapeHtml(t("settingsAddRule"))}</button>
-          <button type="button" class="btn" id="settingsSaveBtn">${escapeHtml(t("settingsSave"))}</button>
-          <span class="archive-rules-status" id="settingsSaveStatus"></span>
+        <div class="settings-tabs folder-mode-nav" role="tablist">
+          <button type="button" class="nav-btn is-active" data-settings-tab="archive" aria-pressed="true">${escapeHtml(t("settingsArchiveHeading"))}</button>
+          <button type="button" class="nav-btn" data-settings-tab="skald" aria-pressed="false">${escapeHtml(t("settingsSkaldHeading"))}</button>
+        </div>
+        <div id="settingsTabArchive">
+          <p class="meta">${escapeHtml(t("settingsArchiveIntro"))}</p>
+          <label class="settings-check">
+            <input type="checkbox" id="settingsAutoArchive" ${s.auto_archive ? "checked" : ""} />
+            <span>${escapeHtml(t("settingsAutoArchive"))}</span>
+          </label>
+          <label class="settings-field">
+            <span>${escapeHtml(t("settingsAutoEvery"))}</span>
+            <input type="text" id="settingsAutoEvery" value="${escapeHtml(s.auto_archive_every || "24h")}" />
+          </label>
+          <label class="settings-field">
+            <span>${escapeHtml(t("settingsArchiveDir"))}</span>
+            <input type="text" id="settingsArchiveDir" value="${escapeHtml(s.archive_dir || "Archiv")}" />
+          </label>
+          <p class="meta">${escapeHtml(t("settingsRulesConfigOnly"))}</p>
+          <div class="drawer-actions settings-actions">
+            <button type="button" class="btn" id="settingsSaveBtn">${escapeHtml(t("settingsSave"))}</button>
+            <span class="archive-rules-status" id="settingsSaveStatus"></span>
+          </div>
+        </div>
+        <div id="settingsTabSkald" hidden>
+          <p class="meta">${escapeHtml(t("settingsSkaldIntro"))}</p>
+          <div class="settings-subtabs folder-mode-nav" role="tablist">
+            <button type="button" class="nav-btn is-active" data-skald-sub="seller" aria-pressed="true">${escapeHtml(t("settingsSkaldTabSeller"))}</button>
+            <button type="button" class="nav-btn" data-skald-sub="layout" aria-pressed="false">${escapeHtml(t("settingsSkaldTabLayout"))}</button>
+            <button type="button" class="nav-btn" data-skald-sub="numbers" aria-pressed="false">${escapeHtml(t("settingsSkaldTabNumbers"))}</button>
+            <button type="button" class="nav-btn" data-skald-sub="import" aria-pressed="false">${escapeHtml(t("settingsSkaldTabImport"))}</button>
+          </div>
+          <div id="skaldSubSeller">
+            <div class="settings-skald-grid">${sellerPartyFields.map(fieldHTML).join("")}</div>
+            <h4>${escapeHtml(t("settingsSkaldBankHeading"))}</h4>
+            <div class="settings-skald-grid">${sellerBankFields.map(fieldHTML).join("")}</div>
+          </div>
+          <div id="skaldSubLayout" hidden>
+            <label class="settings-check">
+              <input type="checkbox" id="set_seller_show_logo" ${sv.show_logo || sv.logo_rel_path ? "checked" : ""} />
+              <span>${escapeHtml(t("skaldShowLogo"))}</span>
+            </label>
+            <label class="settings-check">
+              <input type="checkbox" id="set_seller_show_sender_line" ${sv.show_sender_line !== false ? "checked" : ""} />
+              <span>${escapeHtml(t("skaldShowSenderLine"))}</span>
+            </label>
+            <p class="meta">${escapeHtml(t("skaldAssetHint"))}</p>
+            <div class="settings-skald-grid">${layoutAssetFields.map(fieldHTML).join("")}</div>
+            ${layoutTextFields.map(fieldHTML).join("")}
+          </div>
+          <div id="skaldSubNumbers" hidden>
+            <h4>${escapeHtml(t("skaldSeries"))}</h4>
+            <div class="settings-skald-grid">
+              <label class="settings-field"><span>${escapeHtml(t("skaldPrefix"))}</span>
+                <input id="set_series_prefix" value="${escapeHtml((series && series.prefix) || "RE")}" /></label>
+              <label class="settings-field"><span>${escapeHtml(t("skaldNextNumber"))}</span>
+                <input id="set_series_next" type="number" value="${escapeHtml(String((series && series.next_number) || 1))}" /></label>
+            </div>
+            <label class="settings-field"><span>${escapeHtml(t("skaldPattern"))}</span>
+              <input id="set_series_pattern" value="${escapeHtml((series && series.pattern) || "{prefix}-{yyyy}-{####}")}" /></label>
+            <label class="settings-check">
+              <input type="checkbox" id="set_series_year_reset" ${(series && series.year_reset) ? "checked" : ""} />
+              <span>${escapeHtml(t("skaldYearReset"))}</span>
+            </label>
+            <h4>${escapeHtml(t("skaldSeriesProduct"))}</h4>
+            <div class="settings-skald-grid">
+              <label class="settings-field"><span>${escapeHtml(t("skaldPrefix"))}</span>
+                <input id="set_series_product_prefix" value="${escapeHtml((series && series.product && series.product.prefix) || "ART")}" /></label>
+              <label class="settings-field"><span>${escapeHtml(t("skaldNextNumber"))}</span>
+                <input id="set_series_product_next" type="number" value="${escapeHtml(String((series && series.product && series.product.next_number) || 1))}" /></label>
+            </div>
+            <label class="settings-field"><span>${escapeHtml(t("skaldPattern"))}</span>
+              <input id="set_series_product_pattern" value="${escapeHtml((series && series.product && series.product.pattern) || "{prefix}-{####}")}" /></label>
+            <label class="settings-check">
+              <input type="checkbox" id="set_series_product_year_reset" ${(series && series.product && series.product.year_reset) ? "checked" : ""} />
+              <span>${escapeHtml(t("skaldYearReset"))}</span>
+            </label>
+            <h4>${escapeHtml(t("skaldSeriesService"))}</h4>
+            <div class="settings-skald-grid">
+              <label class="settings-field"><span>${escapeHtml(t("skaldPrefix"))}</span>
+                <input id="set_series_service_prefix" value="${escapeHtml((series && series.service && series.service.prefix) || "DL")}" /></label>
+              <label class="settings-field"><span>${escapeHtml(t("skaldNextNumber"))}</span>
+                <input id="set_series_service_next" type="number" value="${escapeHtml(String((series && series.service && series.service.next_number) || 1))}" /></label>
+            </div>
+            <label class="settings-field"><span>${escapeHtml(t("skaldPattern"))}</span>
+              <input id="set_series_service_pattern" value="${escapeHtml((series && series.service && series.service.pattern) || "{prefix}-{####}")}" /></label>
+            <label class="settings-check">
+              <input type="checkbox" id="set_series_service_year_reset" ${(series && series.service && series.service.year_reset) ? "checked" : ""} />
+              <span>${escapeHtml(t("skaldYearReset"))}</span>
+            </label>
+            <h4>${escapeHtml(t("skaldTaxRatesHeading"))}</h4>
+            <p class="meta">${escapeHtml(t("skaldTaxRatesHint"))}</p>
+            <label class="settings-field"><span>${escapeHtml(t("skaldTaxRates"))}</span>
+              <input id="set_seller_tax_rates" value="${escapeHtml(taxRates.join(", "))}" /></label>
+            <label class="settings-field"><span>${escapeHtml(t("skaldDefaultTaxRate"))}</span>
+              <select id="set_seller_default_tax_rate">${
+                taxRates
+                  .map((r) => {
+                    const cur = String(sv.default_tax_rate || "19");
+                    return `<option value="${escapeHtml(String(r))}" ${String(r) === cur ? "selected" : ""}>${escapeHtml(String(r))} %</option>`;
+                  })
+                  .join("")
+              }</select></label>
+          </div>
+          <div id="skaldSubImport" hidden>
+            <h4>${escapeHtml(t("skaldOutputDir"))}</h4>
+            <p class="meta">${escapeHtml(t("skaldOutputDirHint"))}</p>
+            <label class="settings-field"><span>${escapeHtml(t("skaldOutputDir"))}</span>
+              <input id="set_skald_output_dir" value="${escapeHtml(outputDir)}" /></label>
+            <h4>${escapeHtml(t("skaldCsvImportHeading"))}</h4>
+            <p class="meta">${escapeHtml(t("skaldCsvImportHint"))}</p>
+            <label class="settings-field"><span>${escapeHtml(t("skaldImportCustomers"))}</span>
+              <div class="settings-file-row">
+                <input type="file" id="set_csv_customers" accept=".csv,text/csv" />
+                <button type="button" class="btn" id="settingsImportCsvCustomers">${escapeHtml(t("skaldImportRun"))}</button>
+              </div></label>
+            <label class="settings-field"><span>${escapeHtml(t("skaldImportArticles"))}</span>
+              <div class="settings-file-row">
+                <input type="file" id="set_csv_articles" accept=".csv,text/csv" />
+                <button type="button" class="btn" id="settingsImportCsvArticles">${escapeHtml(t("skaldImportRun"))}</button>
+              </div></label>
+            <span class="archive-rules-status" id="settingsCsvStatus"></span>
+          </div>
+          <div class="drawer-actions settings-actions" id="settingsSkaldSaveRow">
+            <button type="button" class="btn" id="settingsSaveSkaldBtn">${escapeHtml(t("settingsSave"))}</button>
+            <span class="archive-rules-status" id="settingsSkaldSaveStatus"></span>
+          </div>
         </div>
       </section>`;
-    bindSettingsForm();
+    bindSettingsForm(series, existingRules);
+    if (window.HeimdallI18n) HeimdallI18n.mountLocaleSelect(document.getElementById("localeSelect"));
   } catch (err) {
     drawerBody.innerHTML = `<p class="empty">${escapeHtml(err.message)}</p>`;
   }
 }
 
-function collectArchiveSettingsFromForm() {
-  const rules = [];
-  document.querySelectorAll("#settingsRulesList .settings-rule").forEach((row) => {
-    const typesRaw = row.querySelector(".settings-rule-types")?.value || "";
-    const age = (row.querySelector(".settings-rule-age")?.value || "").trim();
-    if (!age && !typesRaw.trim()) return;
-    const doc_types = typesRaw
-      .split(",")
-      .map((x) => x.trim())
-      .filter(Boolean);
-    rules.push({ doc_types, older_than: age || "365d" });
-  });
+function collectArchiveSettingsFromForm(existingRules) {
   return {
     auto_archive: !!document.getElementById("settingsAutoArchive")?.checked,
     auto_archive_every: document.getElementById("settingsAutoEvery")?.value?.trim() || "24h",
     archive_dir: document.getElementById("settingsArchiveDir")?.value?.trim() || "Archiv",
-    archive_rules: rules,
+    // Rules stay in config / existing file — not edited in the UI anymore.
+    archive_rules: Array.isArray(existingRules) ? existingRules : [],
   };
 }
 
-function bindSettingsForm() {
-  document.getElementById("settingsAddRuleBtn")?.addEventListener("click", () => {
-    const list = document.getElementById("settingsRulesList");
-    if (!list) return;
-    const wrap = document.createElement("div");
-    wrap.innerHTML = renderArchiveRuleRow({}, list.children.length);
-    list.appendChild(wrap.firstElementChild);
-    bindSettingsRemoveButtons();
+function bindCsvImportSettings() {
+  const status = () => document.getElementById("settingsCsvStatus");
+  const upload = async (inputId, path, label) => {
+    const input = document.getElementById(inputId);
+    const file = input?.files?.[0];
+    if (!file) {
+      if (status()) status().textContent = t("skaldCsvPickFile");
+      return;
+    }
+    if (status()) status().textContent = t("skaldImporting");
+    try {
+      const body = new FormData();
+      body.append("file", file);
+      const res = await fetch(path, { method: "POST", body });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || res.statusText);
+      const msg = t("skaldImportResult", {
+        created: data.created || 0,
+        updated: data.updated || 0,
+        skipped: data.skipped || 0,
+      });
+      const errN = (data.errors || []).length;
+      if (status()) status().textContent = errN ? `${label}: ${msg} · ${errN} ${t("skaldImportErrors")}` : `${label}: ${msg}`;
+    } catch (err) {
+      if (status()) status().textContent = err.message || String(err);
+    }
+  };
+  document.getElementById("settingsImportCsvCustomers")?.addEventListener("click", () =>
+    upload("set_csv_customers", "/api/skald/import/csv/customers", t("skaldImportCustomers"))
+  );
+  document.getElementById("settingsImportCsvArticles")?.addEventListener("click", () =>
+    upload("set_csv_articles", "/api/skald/import/csv/articles", t("skaldImportArticles"))
+  );
+}
+
+function bindSettingsForm(series, existingRules) {
+  const showSkaldSub = (sub) => {
+    const map = {
+      seller: "skaldSubSeller",
+      layout: "skaldSubLayout",
+      numbers: "skaldSubNumbers",
+      import: "skaldSubImport",
+    };
+    Object.entries(map).forEach(([key, id]) => {
+      const el = document.getElementById(id);
+      if (el) el.hidden = key !== sub;
+    });
+    document.querySelectorAll("[data-skald-sub]").forEach((b) => {
+      const on = b.dataset.skaldSub === sub;
+      b.classList.toggle("is-active", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+  };
+  document.querySelectorAll("[data-settings-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const tab = btn.dataset.settingsTab;
+      document.querySelectorAll("[data-settings-tab]").forEach((b) => {
+        const on = b.dataset.settingsTab === tab;
+        b.classList.toggle("is-active", on);
+        b.setAttribute("aria-pressed", on ? "true" : "false");
+      });
+      const arch = document.getElementById("settingsTabArchive");
+      const sk = document.getElementById("settingsTabSkald");
+      if (arch) arch.hidden = tab !== "archive";
+      if (sk) sk.hidden = tab !== "skald";
+    });
   });
-  bindSettingsRemoveButtons();
+  document.querySelectorAll("[data-skald-sub]").forEach((btn) => {
+    btn.addEventListener("click", () => showSkaldSub(btn.dataset.skaldSub));
+  });
+  bindCsvImportSettings();
   document.getElementById("settingsSaveBtn")?.addEventListener("click", async () => {
     const btn = document.getElementById("settingsSaveBtn");
     const status = document.getElementById("settingsSaveStatus");
-    const payload = collectArchiveSettingsFromForm();
+    const payload = collectArchiveSettingsFromForm(existingRules);
     if (btn) {
       btn.disabled = true;
       btn.textContent = t("settingsSaving");
@@ -460,20 +674,95 @@ function bindSettingsForm() {
       }
     }
   });
-}
+  const syncDefaultTaxSelect = () => {
+    const ratesEl = document.getElementById("set_seller_tax_rates");
+    const defEl = document.getElementById("set_seller_default_tax_rate");
+    if (!ratesEl || !defEl) return;
+    const cur = defEl.value || "19";
+    let rates = ratesEl.value
+      .split(/[,;|/]+/)
+      .map((x) => x.trim())
+      .filter(Boolean);
+    if (!rates.length) rates = ["0", "7", "19"];
+    if (cur && !rates.includes(cur)) rates.push(cur);
+    rates.sort((a, b) => Number(a) - Number(b));
+    defEl.innerHTML = rates
+      .map((r) => `<option value="${escapeHtml(r)}" ${r === cur ? "selected" : ""}>${escapeHtml(r)} %</option>`)
+      .join("");
+  };
+  document.getElementById("set_seller_tax_rates")?.addEventListener("change", syncDefaultTaxSelect);
+  document.getElementById("set_seller_tax_rates")?.addEventListener("blur", syncDefaultTaxSelect);
 
-function bindSettingsRemoveButtons() {
-  document.querySelectorAll(".settings-rule-remove").forEach((btn) => {
-    btn.onclick = () => {
-      const list = document.getElementById("settingsRulesList");
-      const row = btn.closest(".settings-rule");
-      if (!list || !row) return;
-      row.remove();
-      if (!list.children.length) {
-        list.innerHTML = renderArchiveRuleRow({}, 0);
-        bindSettingsRemoveButtons();
+  document.getElementById("settingsSaveSkaldBtn")?.addEventListener("click", async () => {
+    const btn = document.getElementById("settingsSaveSkaldBtn");
+    const status = document.getElementById("settingsSkaldSaveStatus");
+    const sellerKeys = [
+      "name", "street", "postal_code", "city", "country_code", "email", "phone",
+      "contact_name", "website", "vat_id", "tax_number", "iban", "bic",
+      "bank_name", "account_holder", "managing_director", "register_number",
+      "logo_rel_path", "signature_rel_path",
+      "closing_name", "intro_text", "payment_text", "footer_note",
+    ];
+    const sellerBody = { payment_means_code: "30", default_currency: "EUR", default_tax_rate: "19" };
+    for (const k of sellerKeys) {
+      const el = document.getElementById("set_seller_" + k);
+      if (el) sellerBody[k] = el.value;
+    }
+    sellerBody.show_sender_line = !!document.getElementById("set_seller_show_sender_line")?.checked;
+    sellerBody.show_logo = !!document.getElementById("set_seller_show_logo")?.checked;
+    const taxRatesRaw = document.getElementById("set_seller_tax_rates")?.value || "0, 7, 19";
+    sellerBody.tax_rates = taxRatesRaw.split(/[,;|/]+/).map((x) => x.trim()).filter(Boolean);
+    sellerBody.default_tax_rate = document.getElementById("set_seller_default_tax_rate")?.value || "19";
+    const outputDir = (document.getElementById("set_skald_output_dir")?.value || "Ausgangsrechnungen").trim();
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = t("settingsSaving");
+    }
+    try {
+      await fetchJSON("/api/skald/seller", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(sellerBody),
+      });
+      await fetchJSON("/api/skald/series", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          prefix: document.getElementById("set_series_prefix")?.value || "RE",
+          pattern: document.getElementById("set_series_pattern")?.value || "{prefix}-{yyyy}-{####}",
+          next_number: Number(document.getElementById("set_series_next")?.value || 1),
+          year_reset: !!document.getElementById("set_series_year_reset")?.checked,
+          last_year: (series && series.last_year) || 0,
+          product: {
+            prefix: document.getElementById("set_series_product_prefix")?.value || "ART",
+            pattern: document.getElementById("set_series_product_pattern")?.value || "{prefix}-{####}",
+            next_number: Number(document.getElementById("set_series_product_next")?.value || 1),
+            year_reset: !!document.getElementById("set_series_product_year_reset")?.checked,
+            last_year: (series && series.product && series.product.last_year) || 0,
+          },
+          service: {
+            prefix: document.getElementById("set_series_service_prefix")?.value || "DL",
+            pattern: document.getElementById("set_series_service_pattern")?.value || "{prefix}-{####}",
+            next_number: Number(document.getElementById("set_series_service_next")?.value || 1),
+            year_reset: !!document.getElementById("set_series_service_year_reset")?.checked,
+            last_year: (series && series.service && series.service.last_year) || 0,
+          },
+        }),
+      });
+      await fetchJSON("/api/skald/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ output_dir: outputDir || "Ausgangsrechnungen" }),
+      });
+      if (status) status.textContent = t("settingsSaved");
+    } catch (err) {
+      if (status) status.textContent = err.message || String(err);
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = t("settingsSave");
       }
-    };
+    }
   });
 }
 
@@ -528,7 +817,7 @@ let cachedDocs = [];
 const UI_STATE_KEY = "heimdall_ui_state";
 let currentView = "folders";
 let previousView = "folders";
-let folderMode = "browse"; // browse = one folder; columns = Miller columns
+let folderMode = "browse"; // recent = newest files; browse = one folder; columns = Miller columns
 let currentFolderPath = "";
 let searchQuery = "";
 let searchHits = [];
@@ -562,7 +851,7 @@ function loadUIState() {
     if (!raw) return;
     const s = JSON.parse(raw);
     if (!s || typeof s !== "object") return;
-    if (s.folderMode === "browse" || s.folderMode === "columns") {
+    if (s.folderMode === "browse" || s.folderMode === "columns" || s.folderMode === "recent") {
       folderMode = s.folderMode;
     }
     if (typeof s.folderPath === "string") {
@@ -574,12 +863,28 @@ function loadUIState() {
     if (typeof s.searchQuery === "string") {
       searchQuery = s.searchQuery;
     }
-    const baseView =
-      s.view === "stream" || s.view === "folders" || s.view === "archive" ? s.view : "folders";
-    previousView =
-      s.previousView === "stream" || s.previousView === "folders" || s.previousView === "archive"
+    // Legacy "Activity" (stream) → Folders + Latest mode
+    let baseView =
+      s.view === "folders" || s.view === "archive" || s.view === "skald"
+        ? s.view
+        : "folders";
+    if (s.view === "stream") {
+      baseView = "folders";
+      folderMode = "recent";
+    }
+    let prev =
+      s.previousView === "folders" ||
+      s.previousView === "archive" ||
+      s.previousView === "skald"
         ? s.previousView
         : baseView;
+    if (s.previousView === "stream") {
+      prev = "folders";
+      if (s.view !== "stream" && folderMode !== "recent" && folderMode !== "columns" && folderMode !== "browse") {
+        folderMode = "recent";
+      }
+    }
+    previousView = prev;
     if (s.resumeSearch && searchQuery.trim()) {
       currentView = "search";
     } else {
@@ -593,14 +898,24 @@ function loadUIState() {
 function viewCopyFor(view) {
   switch (view) {
     case "folders":
-      return t("copyFolders");
+      return folderMode === "recent" ? t("copyRecent") : t("copyFolders");
     case "archive":
       return t("copyArchive");
+    case "skald":
+      return "";
     case "search":
       return t("copySearch");
     default:
-      return t("copyStream");
+      return t("copyFolders");
   }
+}
+
+function setViewCopy(view) {
+  const el = document.getElementById("viewCopy");
+  if (!el) return;
+  const text = viewCopyFor(view);
+  el.textContent = text;
+  el.hidden = !text;
 }
 
 function matchLabel(key) {
@@ -682,6 +997,73 @@ function appGlyph() {
 
 function restoreGlyph() {
   return `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M7.2 8.2H4.4V5.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M5.2 12a6.8 6.8 0 1 0 1.5-4.3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M12 8.2v4.2l2.6 1.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+}
+
+function createSearchHitRow(hit, opts = {}) {
+  if (hit && hit.source === "skald") {
+    return createSkaldSearchRow(hit, opts);
+  }
+  return createDocRow(hit, opts);
+}
+
+function skaldEntityLabel(entity) {
+  const key = `skaldSearchEntity_${entity}`;
+  const label = t(key);
+  return label === key ? entity : label;
+}
+
+function createSkaldSearchRow(hit, { index = 0, streamed = false } = {}) {
+  const row = document.createElement("article");
+  row.className = "doc-row skald-search-row";
+  if (streamed) row.classList.add("is-streamed");
+  row.dataset.docId = hit.id;
+  row.dataset.skaldEntity = hit.entity || "";
+  row.dataset.skaldId = hit.entity_id || "";
+  row.tabIndex = 0;
+  if (!streamed) {
+    row.style.animationDelay = `${Math.min(index, 12) * 30}ms`;
+  }
+  const title = hit.title || hit.file_name || hit.entity_id || "";
+  const entityLabel = skaldEntityLabel(hit.entity);
+  const badge = `<span class="badge">${escapeHtml(entityLabel)}</span>`;
+  const matchBits = (hit.matches || [])
+    .map((m) => matchLabel(m))
+    .filter(Boolean);
+  const matchLine =
+    matchBits.length > 0
+      ? `<p class="match-line">${t("matchHits", { bits: matchBits.map(escapeHtml).join(" · ") })}</p>`
+      : "";
+  const metaParts = [t("viewSkald"), entityLabel];
+  if (hit.relative_path && hit.relative_path.includes("·")) {
+    const rest = hit.relative_path.split("·").slice(1).join("·").trim();
+    if (rest) metaParts.push(rest);
+  }
+  metaParts.push(fmtDate(hit.updated_at));
+  row.innerHTML = `
+    <div class="type-icon kind-skald" title="${escapeHtml(entityLabel)}">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+        <path d="M7 3.5h7l3 3V20a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.6"/>
+        <path d="M14 3.5V7h3.5M8.5 12h7M8.5 15.5h7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+      </svg>
+    </div>
+    <div class="doc-main">
+      <h3>${escapeHtml(title)}</h3>
+      <p class="meta">${escapeHtml(metaParts.join(" · "))}</p>
+      ${matchLine}
+    </div>
+    ${badge}
+  `;
+  const open = () => {
+    setView("skald", { skaldEntity: hit.entity, skaldId: hit.entity_id });
+  };
+  row.addEventListener("click", open);
+  row.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter" || ev.key === " ") {
+      ev.preventDefault();
+      open();
+    }
+  });
+  return row;
 }
 
 function createDocRow(doc, { index = 0, showPath = true, compact = false, matches = null, streamed = false } = {}) {
@@ -945,49 +1327,11 @@ function toggleSearchScope() {
   if (searchQuery.trim()) runSearch(searchQuery, { force: true });
 }
 
-function syncArchiveChrome(visible) {
-  const chrome = document.getElementById("archiveChrome");
-  if (chrome) chrome.hidden = !visible;
-}
-
-async function runArchiveRules({ apply = false } = {}) {
-  const status = document.getElementById("archiveRulesStatus");
-  const previewBtn = document.getElementById("archiveRulesPreviewBtn");
-  const applyBtn = document.getElementById("archiveRulesApplyBtn");
-  if (status) status.textContent = apply ? t("archiveRulesApplying") : t("archiveRulesPreviewing");
-  if (previewBtn) previewBtn.disabled = true;
-  if (applyBtn) applyBtn.disabled = true;
-  try {
-    if (apply) {
-      const preview = await fetchJSON("/api/muninn/archive-rules/preview");
-      const n = preview.matched || 0;
-      if (n === 0) {
-        if (status) status.textContent = t("archiveRulesNone");
-        return;
-      }
-      if (!window.confirm(t("confirmArchiveRules", { n }))) {
-        if (status) status.textContent = "";
-        return;
-      }
-    }
-    const url = apply
-      ? "/api/muninn/archive-rules/apply"
-      : "/api/muninn/archive-rules/preview";
-    const res = await fetchJSON(url, apply ? { method: "POST" } : undefined);
-    const matched = res.matched || 0;
-    const archived = res.archived || 0;
-    if (status) {
-      status.textContent =
-        matched === 0 && archived === 0
-          ? t("archiveRulesNone")
-          : t("archiveRulesResult", { matched, archived });
-    }
-    if (apply) await loadDocuments({ force: true });
-  } catch (err) {
-    if (status) status.textContent = err.message || String(err);
-  } finally {
-    if (previewBtn) previewBtn.disabled = false;
-    if (applyBtn) applyBtn.disabled = false;
+function syncSkaldChrome(visible) {
+  if (window.HeimdallSkald) HeimdallSkald.syncChrome(visible);
+  else {
+    const chrome = document.getElementById("skaldChrome");
+    if (chrome) chrome.hidden = !visible;
   }
 }
 
@@ -1003,6 +1347,12 @@ function syncFolderChrome(visible) {
   });
 
   const crumbs = document.getElementById("breadcrumbs");
+  if (folderMode === "recent") {
+    crumbs.hidden = true;
+    crumbs.innerHTML = "";
+    return;
+  }
+  crumbs.hidden = false;
   crumbs.innerHTML = "";
   const parts = splitPath(currentFolderPath);
   const rootBtn = document.createElement("button");
@@ -1045,31 +1395,48 @@ function createFolderEntry(child, { index = 0, selected = false, compact = false
   return btn;
 }
 
-function setView(view) {
-  if (view !== "stream" && view !== "folders" && view !== "archive" && view !== "search") return;
+function setView(view, opts = {}) {
+  if (view === "stream") {
+    // Legacy nav target → folders / latest files
+    folderMode = "recent";
+    view = "folders";
+  }
+  if (view !== "folders" && view !== "archive" && view !== "skald" && view !== "search") return;
   if (view !== "search" && currentView !== "search") {
     previousView = view;
   } else if (view !== "search") {
     previousView = view;
   }
   currentView = view;
-  document.querySelectorAll(".view-nav .nav-btn").forEach((btn) => {
+  document.querySelectorAll(".view-nav [data-view]").forEach((btn) => {
     const active = btn.dataset.view === view;
     btn.classList.toggle("is-active", active);
     btn.setAttribute("aria-pressed", active ? "true" : "false");
   });
   const titles = {
-    stream: t("viewActivity"),
     folders: t("viewFolders"),
     archive: t("viewArchive"),
+    skald: t("viewSkald"),
     search: t("viewSearch"),
   };
   document.getElementById("viewTitle").textContent = titles[view] || t("viewFolders");
-  document.getElementById("viewCopy").textContent = viewCopyFor(view);
+  setViewCopy(view);
   saveUIState();
   syncSearchScopeBtn();
+  syncSkaldChrome(view === "skald");
+  syncFolderChrome(view === "folders");
   if (view === "search") {
     runSearch(searchQuery, { force: true });
+    return;
+  }
+  if (view === "skald") {
+    if (window.HeimdallSkald) {
+      if (opts.skaldEntity && opts.skaldId) {
+        HeimdallSkald.openEntity(opts.skaldEntity, opts.skaldId);
+      } else {
+        HeimdallSkald.load();
+      }
+    }
     return;
   }
   loadDocuments({ force: true });
@@ -1077,25 +1444,28 @@ function setView(view) {
 
 function enterSearchView() {
   if (currentView !== "search") {
-    if (currentView === "stream" || currentView === "folders" || currentView === "archive") {
+    if (currentView === "folders" || currentView === "archive" || currentView === "skald") {
       previousView = currentView;
     }
     currentView = "search";
-    document.querySelectorAll(".view-nav .nav-btn").forEach((btn) => {
+    document.querySelectorAll(".view-nav [data-view]").forEach((btn) => {
       btn.classList.remove("is-active");
       btn.setAttribute("aria-pressed", "false");
     });
     document.getElementById("viewTitle").textContent = t("viewSearch");
-    document.getElementById("viewCopy").textContent = viewCopyFor("search");
+    setViewCopy("search");
     document.getElementById("folderChrome").hidden = true;
-    syncArchiveChrome(false);
+    syncSkaldChrome(false);
     saveUIState();
   }
   syncSearchScopeBtn();
 }
 
 function leaveSearchView() {
-  const back = previousView === "stream" ? "stream" : "folders";
+  const back =
+    previousView === "archive" || previousView === "skald" || previousView === "folders"
+      ? previousView
+      : "folders";
   setView(back);
 }
 
@@ -1207,7 +1577,7 @@ function renderSearch(list, hits, { scanning = false, append = false } = {}) {
     list.innerHTML = "";
     hits.forEach((hit, index) => {
       list.appendChild(
-        createDocRow(hit, {
+        createSearchHitRow(hit, {
           index,
           showPath: true,
           matches: hit.matches || [],
@@ -1228,7 +1598,7 @@ function renderSearch(list, hits, { scanning = false, append = false } = {}) {
   for (const hit of hits) {
     if (!hit?.id || seen.has(hit.id)) continue;
     seen.add(hit.id);
-    const row = createDocRow(hit, {
+    const row = createSearchHitRow(hit, {
       index: index++,
       showPath: true,
       matches: hit.matches || [],
@@ -1369,9 +1739,11 @@ function scheduleSearch(q) {
 }
 
 function setFolderMode(mode) {
-  if (mode !== "browse" && mode !== "columns") return;
+  if (mode !== "browse" && mode !== "columns" && mode !== "recent") return;
   folderMode = mode;
   saveUIState();
+  setViewCopy("folders");
+  syncFolderChrome(currentView === "folders");
   renderActiveView({ force: true });
 }
 
@@ -1482,6 +1854,10 @@ function renderColumnsFolder(list, tree) {
 }
 
 function renderFolders(list, docs) {
+  if (folderMode === "recent") {
+    renderStream(list, docs);
+    return;
+  }
   const tree = buildFolderTree(docs);
   if (folderMode === "columns") renderColumnsFolder(list, tree);
   else renderBrowseFolder(list, tree);
@@ -1496,8 +1872,13 @@ function renderActiveView({ force = false } = {}) {
   const searchOn = currentView === "search";
 
   syncFolderChrome(foldersOn && docs && docs.length > 0);
-  syncArchiveChrome(archiveOn);
+  syncSkaldChrome(currentView === "skald");
   syncSearchScopeBtn();
+
+  if (currentView === "skald") {
+    if (window.HeimdallSkald) HeimdallSkald.load();
+    return;
+  }
 
   if (searchOn) {
     list.classList.remove("is-folders", "is-columns");
@@ -1513,10 +1894,11 @@ function renderActiveView({ force = false } = {}) {
   }
 
   list.innerHTML = "";
-  list.classList.toggle("is-folders", foldersOn);
+  const folderBrowseOn = foldersOn && folderMode !== "recent";
+  list.classList.toggle("is-folders", folderBrowseOn);
   list.classList.toggle("is-columns", foldersOn && folderMode === "columns");
   if (foldersOn) renderFolders(list, docs);
-  else renderStream(list, docs);
+  else renderStream(list, docs); // archive (and any non-folder list view)
 
   if (previousFocus) {
     const el = list.querySelector(`[data-doc-id="${previousFocus}"]`);
@@ -1626,6 +2008,10 @@ function documentsListURL() {
 
 async function loadDocuments({ force = false } = {}) {
   const list = document.getElementById("list");
+  if (currentView === "skald") {
+    if (window.HeimdallSkald && !HeimdallSkald.isEditing()) HeimdallSkald.load();
+    return;
+  }
   try {
     const docs = await fetchJSON(documentsListURL());
     const signature = docsSignature(docs);
@@ -1764,12 +2150,7 @@ async function showDetail(id) {
   }
 }
 
-document.getElementById("reload").addEventListener("click", () => {
-  loadHealth();
-  if (currentView === "search") runSearch(searchQuery, { force: true });
-  else loadDocuments({ force: true });
-});
-document.querySelectorAll(".view-nav .nav-btn").forEach((btn) => {
+document.querySelectorAll(".view-nav [data-view]").forEach((btn) => {
   btn.addEventListener("click", () => {
     const input = document.getElementById("searchInput");
     if (input) input.value = "";
@@ -1800,11 +2181,10 @@ document.getElementById("typeFilters")?.addEventListener("click", (ev) => {
   if (!btn) return;
   toggleTypeFilter(btn.dataset.type);
 });
-document.getElementById("archiveRulesPreviewBtn")?.addEventListener("click", () => {
-  runArchiveRules({ apply: false });
-});
-document.getElementById("archiveRulesApplyBtn")?.addEventListener("click", () => {
-  runArchiveRules({ apply: true });
+document.querySelectorAll("#skaldChrome [data-skald-panel]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    if (window.HeimdallSkald) HeimdallSkald.setPanel(btn.dataset.skaldPanel);
+  });
 });
 document.getElementById("searchScopeBtn").addEventListener("click", toggleSearchScope);
 document.getElementById("closeDrawer").addEventListener("click", closeDrawer);
@@ -1830,6 +2210,8 @@ window.onHeimdallLocaleChange = function () {
   } else {
     renderActiveView({ force: true });
   }
+  if (drawerRoot.classList.contains("is-settings")) openSettings();
+  else if (drawerRoot.classList.contains("is-help")) openHelp();
 };
 
 loadUIState();
@@ -1844,7 +2226,7 @@ if (searchInput && searchQuery) {
 }
 
 // Apply restored view chrome before the first document paint.
-document.querySelectorAll(".view-nav .nav-btn").forEach((btn) => {
+document.querySelectorAll(".view-nav [data-view]").forEach((btn) => {
   const active = currentView !== "search" && btn.dataset.view === currentView;
   btn.classList.toggle("is-active", active);
   btn.setAttribute("aria-pressed", active ? "true" : "false");
@@ -1856,26 +2238,30 @@ document.querySelectorAll("[data-folder-mode]").forEach((btn) => {
 });
 {
   const titles = {
-    stream: t("viewActivity"),
     folders: t("viewFolders"),
     archive: t("viewArchive"),
+    skald: t("viewSkald"),
     search: t("viewSearch"),
   };
   const titleView = currentView === "search" ? "search" : currentView;
   document.getElementById("viewTitle").textContent = titles[titleView] || t("viewFolders");
-  document.getElementById("viewCopy").textContent = viewCopyFor(titleView);
+  setViewCopy(titleView);
+  syncSkaldChrome(currentView === "skald");
+  syncFolderChrome(currentView === "folders");
 }
 syncSearchScopeBtn();
 renderTypeFilters();
 saveUIState();
 
 loadHealth();
-loadDocuments();
+if (currentView === "skald" && window.HeimdallSkald) HeimdallSkald.load();
+else loadDocuments();
 setInterval(() => {
   loadHealth();
   // Refresh document list faster while HUGINN is working so badges catch up.
-  if (analyzeBusy) loadDocuments();
+  // Never poll-reload SKALD — it wipes open forms/editors.
+  if (analyzeBusy && currentView !== "skald") loadDocuments();
 }, 1000);
 setInterval(() => {
-  loadDocuments();
+  if (currentView !== "skald") loadDocuments();
 }, 8000);

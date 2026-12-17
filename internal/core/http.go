@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -57,8 +58,10 @@ type APIDeps struct {
 	GetArchiveSettings func() (any, error)
 	// SaveArchiveSettings persists archive admin settings (UI / file override).
 	SaveArchiveSettings func(body any) (any, error)
-	HealthExtra         func() map[string]any
-	Static              fs.FS
+	// MountSkald registers /api/skald/* routes on the given sub-router.
+	MountSkald  func(r chi.Router)
+	HealthExtra func() map[string]any
+	Static      fs.FS
 	// Docs is the embedded user-guide filesystem (English + German markdown).
 	Docs fs.FS
 }
@@ -435,6 +438,10 @@ func NewRouter(log *slog.Logger, deps APIDeps) http.Handler {
 		writeJSON(w, http.StatusOK, map[string]any{"deleted": true, "id": id})
 	})
 
+	if deps.MountSkald != nil {
+		r.Route("/api/skald", deps.MountSkald)
+	}
+
 	if deps.Docs != nil {
 		// Serve handbook screenshots and markdown trees at /docs/...
 		r.Handle("/docs/*", http.StripPrefix("/docs/", http.FileServer(http.FS(deps.Docs))))
@@ -484,8 +491,15 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 func writeErr(w http.ResponseWriter, err error) {
 	status := http.StatusInternalServerError
 	msg := err.Error()
-	if msg == "document not found" || msg == "version not found" {
+	switch {
+	case msg == "document not found", msg == "version not found",
+		strings.Contains(msg, "skald: not found"):
 		status = http.StatusNotFound
+	case strings.Contains(msg, "skald: validation"),
+		strings.Contains(msg, "skald: invalid status"),
+		strings.Contains(msg, "skald: invoice is immutable"),
+		strings.Contains(msg, "skald: not configured"):
+		status = http.StatusBadRequest
 	}
 	writeJSON(w, status, map[string]string{"error": msg})
 }

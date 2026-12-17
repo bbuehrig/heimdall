@@ -1,223 +1,256 @@
-# Heimdall user guide
+# Heimdall User Guide
 
-**DOCUMENT INTELLIGENCE** — find, open, and understand your documents. Files stay on your disk or NAS; Heimdall watches folders, versions them, and analyzes them with a local AI (Ollama).
+**DOCUMENT INTELLIGENCE** — find, open, and understand documents. Files stay on disk or NAS; Heimdall watches folders, versions them, and analyzes them with local AI. Create outbound invoices with **SKALD**.
 
-Open this guide anytime with **Help** in the header (switch **DE** / **EN** in the drawer).
+Open this guide via **Help** in the header (**DE** / **EN**). Help jumps to the section for the current view.
 
-German handbook: [`../de/BENUTZERHANDBUCH.md`](../de/BENUTZERHANDBUCH.md).
-
----
-
-## 1. What you can do
-
-- Browse documents as a **timeline** or by **folder** (as on disk)
-- **Search** titles, tags, paths, and full text
-- **Archive** documents you are done with (file moves under `Archiv/`, hidden from Activity)
-- Create **outbound invoices** (SKALD: PDF/A ZUGFeRD + XRechnung XML)
-- **Open** a file in your usual app (Word, Preview, Excel, …)
-- **Reveal** it in Finder / Explorer
-- See **AI results**: type, title, tags, extracted fields, OCR text
-- Track **versions** when a file changes; restore an older snapshot if needed
-- Watch **analysis progress** while new files are classified
-
-You do not upload files to a cloud: Heimdall works on folders you already use.
+Deutsch: [`../de/BENUTZERHANDBUCH.md`](../de/BENUTZERHANDBUCH.md).
 
 ---
 
-## 2. First steps
+## 1. Overview and navigation {#help-overview}
 
-1. Start Heimdall (see [Install and configuration](#8-install-and-configuration) if needed).
-2. Open [http://127.0.0.1:8787](http://127.0.0.1:8787) in your browser.
-3. Choose your **language** in the header (saved for next time).
-4. Put documents into the watched folder (often `./data`, or the path set in config).
-5. Wait for the progress bar (**completed / total**) if many files are analyzed.
-6. Heimdall opens in **Folders** by default. Switch to **Activity** for the newest files, or type in the **search** field.
+Heimdall is local-first: no cloud required. Bottom right, the **status bar** shows online state, version, and AI model.
 
-Your last view, folder path, folder layout (Contents/Columns), and search are **remembered** in the browser — after a reload or Heimdall restart you continue where you left off.
+### Left navigation
 
-Status text next to the buttons shows that Heimdall is online and which AI models are configured.
+| Item | Content |
+|------|---------|
+| **Folders** | Files: **Contents** / **Columns** / **Latest** (default: Contents) |
+| **Archive** | Shelved documents |
+| **Invoices** | SKALD — outbound invoices, time, projects, customers, items |
 
-![Activity view with newest documents](../images/01-activity.png)
+Header and left menu stay fixed; only the main pane scrolls.
+
+### Header
+
+| Element | Function |
+|---------|----------|
+| Type filters | Above the search field — set `type:invoice` etc. |
+| Search | Always visible; scope Everywhere or current folder |
+| Progress | Analysis done / total (HUGINN) |
+| **Settings** | Language, Archive, Invoicing |
+| **Help** | This handbook (contextual) |
+
+![Folders — Contents](../images/02-folders.png)
+
+![Help](../images/04-help.png)
+
+### First steps
+
+1. Start Heimdall (see [Install](#7-install-and-configuration)).
+2. Browser: [http://127.0.0.1:8787](http://127.0.0.1:8787).
+3. Choose the language under **Settings**.
+4. Put files in the watched folder (often `./data`).
+5. Wait for the analysis progress bar if many files are new.
+6. Browse under **Folders**, or use **Latest** for newly arrived files.
+
+The browser remembers view, folder path, and search.
 
 ---
 
-## 3. Views
+## 2. Folders {#help-folders}
 
-### Folders (default)
+Under **Folders** you work with **files only** (not invoice master data). Three layouts in the folder chrome:
 
-Browse one folder at a time, with breadcrumbs and parent (`..`) like a file manager. This is the starting view for new sessions. **Archived documents are not listed here** — use the Archive view.
+| Mode | Meaning |
+|------|---------|
+| **Contents** (default) | One folder at a time, breadcrumbs and `..` like a file manager |
+| **Columns** | Miller columns along the path — context without a full tree |
+| **Latest** | Chronological list of active documents — “what just arrived?” |
 
-### Activity
+### Latest files {#help-activity}
 
-Newest documents first. Good for “what just arrived?” and for catching up after a batch of new files. Archived documents are hidden here.
+**Latest** mode: files only, newest first — no invoice workflow.
 
-### Archive
+**Archived** files are hidden in all modes (use **Archive**).
 
-Shelved documents. Use **Archive** in the document drawer to move a file under `Archiv/` (config: `muninn.archive_dir`) and remove it from Activity. **Restore from archive** moves it back. Search from this view includes `archived:yes` automatically.
+![Folders — Contents](../images/02-folders.png)
 
-**Rules (age + type):** in config under `muninn.archive_rules` (types + `older_than` like `365d` / `10y`, optional `auto_archive`). Age uses the extracted document date when present, otherwise the ingest date. Archive folder and auto-apply also via **Settings**.
+![Folders — Columns](../images/14-folders-columns.png)
+
+![Folders — Latest](../images/01-activity.png)
+
+### Open files and details
+
+| Action | Where |
+|--------|--------|
+| Open | Row or “Open with app” |
+| Reveal in Finder/Explorer | Icon on the right |
+| Details / versions | Info icon |
+| Archive / Delete / Re-analyze | Drawer |
+
+![Document info](../images/05-document.png)
+
+### What happens in the background (VAKT · HUGINN · MUNINN)
+
+When you drop a file into the watched folder:
+
+1. **VAKT** detects it (filesystem events + poll), writes a sidecar under `.heimdall/docs/`, and stores immutable snapshots under `.heimdall/versions/` (content hash).
+2. **HUGINN** analyzes:
+   - Digital PDFs: text via Poppler (`pdftotext`)
+   - Scans / images: OCR with Tesseract, optional vision LLM
+   - Then classification, title, tags, and summary via the text model (**Kronk** or **Ollama**)
+3. Plain text is stored once on the sidecar and reused for index and classification.
+4. **MUNINN** updates the full-text index (SQLite FTS5 under `.heimdall/muninn/`) so header search stays fast.
+
+The header shows **analysis progress** (done / total). From the drawer you can **Re-analyze** if the title or type is wrong.
+
+Operator detail (models, OCR languages, config): root [`README.md`](../../README.md).
+
+---
+
+## 3. Archive {#help-archive}
+
+Shelved documents. **Archive** moves the file under `Archiv/` and hides it under Folders. **Restore** puts it back on the old path. Versions stay under `.heimdall/versions/`.
+
+Rules (age + type) under **Settings → Archive** or in config (`muninn.archive_rules`). Optional automatic apply on an interval.
 
 ![Archive view](../images/06-archive.png)
 
-### Invoices (SKALD)
+---
 
-Outbound invoices: set **Seller and layout** under **Settings → Invoicing**, then manage **Customers**/**Articles** in the Invoices view. Drafts open in a **full-screen editor** with **PDF preview** (ENTWURF watermark). **Approve** allocates the number and writes a **PDF/A with ZUGFeRD** plus **XRechnung XML** under `Ausgangsrechnungen/`. Download always; e-mail only with `skald.smtp`. Approved invoices are immutable — use a **credit note** for corrections.
+## 4. Invoices (SKALD) {#help-skald}
 
-### Folder layout
+Under **Invoices** you get the sub-bar — **only** on this main item:
 
-- **Contents** — list of the current folder only  
-- **Columns** — path as Miller columns (context without a full tree)
+**Invoices · Time · Projects · Customers · Items**
 
-![Folders view](../images/02-folders.png)
+SKALD is the composing counterpart to inbound analysis: you **create** outbound invoices (PDF/A ZUGFeRD + XRechnung XML). Approved files land in the output folder (default `Ausgangsrechnungen/`) so **VAKT** versions them like any other document.
 
-Search can be limited to the current folder (see [Search](#5-search)).
+### 4.1 How the pieces fit together
 
-### Header actions
+```text
+Customer
+  └── Project  (customer + allowed items/services + optional hour budget)
+        ├── Tasks / time  (service + title, timer → billable time entries)
+        └── Invoice       (customer, optional project, lines from items or time)
+Items
+  └── Products (each) and services (usually hours) with price & tax
+```
 
-| Control | What it does |
-|---------|----------------|
-| Language | UI language |
-| Progress bar | Analysis **done / total** while HUGINN works |
-| Status | Online / version / model |
-| **Settings** | Archive rules, auto-archive, archive folder |
-| **Help** | This handbook |
-| **Refresh** | Reload the document list |
+| Piece | Role |
+|-------|------|
+| **Customer** | Bill-to party (address, VAT ID, payment terms) |
+| **Items** | Line templates: product or service with SKU, price, tax rate |
+| **Project** | Work package for a customer; allowed services; optional budget |
+| **Task / time** | Work on a project; timer; **Done** → time entry (15-minute rounding) |
+| **Invoice** | Document to the customer; immutable after approve (PDF/A + XML) |
 
-![Settings drawer for archive rules](../images/07-settings.png)
+Settings: seller, layout, number series, output folder under **Settings → Invoicing**.
 
-![Help drawer with the user guide](../images/04-help.png)
+### 4.2 Invoice lifecycle
+
+```text
+Draft  →  Approve  →  (optional paid / partial payment)
+              │
+              └─→ Credit note / void  (original cancelled)
+```
+
+| Status | Meaning |
+|--------|---------|
+| Draft | Editable; PDF preview with watermark |
+| Approved | Number allocated; PDF/A + XML written; **immutable** |
+| Paid | Via “Record payment” (partial amounts allowed) |
+| Cancelled | Via credit note |
+
+### 4.3 Customers, items, projects
+
+Tab **Customers** → **New customer**. Required: name and a sensible address/email for XRechnung.
+
+![Customers](../images/11-skald-customers.png)
+
+Tab **Items**: service (often hour `HUR`) or product. Empty SKU → next number from the series (`DL-…` / `ART-…`).
+
+![Items](../images/12-skald-articles.png)
+
+Tab **Projects**: name, customer, at least one service, optional hour budget. You can start an invoice from a project.
+
+![Projects](../images/10-skald-projects.png)
+
+### 4.4 Time tracking
+
+Tab **Time**.
+
+1. **New task** — project, service, title.
+2. **Start** / **Stop** — timer in segments.
+3. **Done** — time entry with 15-minute rounding and the service rate.
+
+**Time entries**: filter Open / Billed / All; grouped by customer. Select open entries → **Create invoice from selection**.
+
+![Time](../images/09-skald-time.png)
+
+### 4.5 Create an invoice
+
+**Option A — manual**
+
+1. Tab **Invoices** → **New invoice**.
+2. Customer (or via project), optional project.
+3. Add lines (often from items).
+4. Save, check preview.
+5. **Approve** — PDF/A ZUGFeRD + XRechnung XML in the output folder.
+
+**Option B — from time:** select open entries → create invoice → approve.
+
+**Option C — from project:** create invoice with customer/project prefilled.
+
+![Invoice list](../images/08-skald-invoices.png)
+
+![Invoice editor](../images/13-skald-invoice-editor.png)
+
+### 4.6 After approve
+
+| Action | Meaning |
+|--------|---------|
+| Reveal in Finder/Explorer | PDF on disk |
+| Download PDF/A | Download |
+| Record payment | Amount; partial OK |
+| Credit note | Void `{Number}-S` |
+
+Corrections only via credit note — not by editing an approved invoice.
 
 ---
 
-## 4. Working with a document
+## 5. Search (header) {#help-search}
 
-Each row shows a title (or file name), type badge, path, and date.
+The search field lives in the **header**; **type filters** sit above it.
 
-| Action | How |
-|--------|-----|
-| Open file | Click the row, or **Open with app** in the info drawer |
-| Reveal on disk | File-manager icon / **Reveal** in the drawer |
-| Details | Info icon → side drawer |
-| Download | From the drawer (HTTP download of the working file) |
-| Archive / Restore | **Archive** or **Restore from archive** in the drawer |
-| Re-analyze | **Re-analyze** in the drawer (runs AI again) |
-| Delete | **Delete** in the drawer (file + metadata + versions — confirmed) |
+- Words = **AND**
+- Wildcards: `Mega*`, `*invoice`, `a?cme`
+- Filters: `type:tax` (English type keys!), `tag:…`, `path:…`, `archived:yes`
+- With **Everywhere**, also SKALD: invoices, customers, projects, items, tasks, time — click opens the entry under Invoices
+- Folder scope and `path:` / `archived:yes` keep search file-only
 
-### Info drawer
-
-Typical contents:
-
-- Type, tags, summary  
-- Extracted fields (vendor, amount, date, IBAN, … when found)  
-- Full text / OCR  
-- **Versions**: open a snapshot, open a copy in an app, or **restore** it as the current file  
-
-![Document info drawer](../images/05-document.png)
-
-Historical versions open as a copy so saving there does not overwrite the original until you restore.
-
-### Badges
-
-Badges show the type **in the UI language** (e.g. “Tax”, “Invoice”). Hover shows the English key (`tax`, `invoice`, …).
-
-| Badge | Meaning |
-|-------|---------|
-| pending | Still waiting for analysis |
-| Invoice, Receipt, Bank, Tax, … | Document type from analysis |
-| unknown | No type yet (e.g. skipped asset) |
-
-The info drawer shows the localized label and the English key in parentheses.
+![Search](../images/03-search.png)
 
 ---
 
-## 5. Search
+## 6. Settings {#help-settings}
 
-The search field is always in the header.
+| Area | Content |
+|------|---------|
+| Language | UI language (top of the drawer) |
+| **Archive** | Auto-archive, interval, archive folder |
+| **Invoicing** | Seller, layout, numbers, folder & import |
 
-- Words are combined with **AND** (all must match).
-- Wildcards: `Mega*` (prefix), `*invoice`, `a?cme`.
-- Filters (examples):
-  - `type:tax` — document type (**values are always English**: `tax`, `invoice`, … — not localized)  
-  - `tag:steuer` — tag (free-form; often in the document language)  
-  - `path:rechnungen` — path fragment  
-  - `archived:yes` — only archived documents (`archived:all` = both)  
-- Below the search field: **type chips** (localized labels). Click toggles `type:…` using the English key.
-- Umlauts are folded (`ä` ↔ `ae`).
+Separate number series for invoices, articles, and services.
 
-### Folder scope
-
-In **Folders** view you can search **only under the current folder**, or switch to **Everywhere**. The scope button next to the search field shows which mode is active.
-
-![Search results for type:tax / type:invoice](../images/03-search.png)
-
-Results open the same way as in Activity: click to open, info for details.
+![Settings](../images/07-settings.png)
 
 ---
 
-## 6. Document types
+## 7. Install and configuration
 
-Analysis stores one **English** type (`tax`, `invoice`, …). The UI shows a localized label; search and chips still use the English keys. Titles and tags are often in the document language.
-
-| Type | Typical documents |
-|------|-------------------|
-| `invoice` | Invoice / Rechnung (including accountant bills) |
-| `receipt` | Receipt / Quittung / Beleg |
-| `contract` | Contract, lease, insurance policy / application |
-| `letter` | Letter, reminder, cancellation, power of attorney |
-| `email` | E-mail |
-| `id` | ID / passport |
-| `bank` | Bank statement / Kontoauszug |
-| `recruiting` | CV, cover sheet, application pack |
-| `tax` | Tax notice, return, Finanzamt mail (not advisor tip sheets) |
-| `other` | Offer, note, tip newsletter, SEPA mandate, trade registration, … |
-
-If a type looks wrong, open the document and use **Re-analyze**, or ask an admin to refresh enrich rules after a Heimdall update.
-
----
-
-## 7. Everyday tips
-
-- Drop files into the watched tree; Heimdall notices new and changed files automatically.
-- Prefer clear file names (e.g. `2024-03-Rechnung-Acme.pdf`) — they help classification and search.
-- While many files analyze, leave the UI open: the progress bar and list update on their own.
-- Use `type:` and `tag:` filters to build a working set (e.g. `type:tax` for tax notices).
-- Restore a version only when you intend to replace the current working file.
-- **Help** always shows the handbook that ships with your installed version.
-
----
-
-## 8. Install and configuration
-
-Short overview for getting Heimdall running. Full detail: root [`README.md`](../../README.md).
-
-### Start (native)
+Short overview. Details: root [`README.md`](../../README.md).
 
 ```bash
 cp config.example.yaml config.yaml
-# set watch.paths / huginn if needed
 go run ./cmd/heimdall -config config.yaml
 # or: make build && ./build/heimdall -config config.yaml
 ```
 
-### Start (Docker)
+Docker: `docker compose up --build`.
 
-```bash
-mkdir -p data
-docker compose up --build
-```
+Important keys: `watch.paths`, `http.addr`, `huginn.*`, `muninn.archive_*`, `skald.enabled` / `output_dir`.
 
-### Useful settings
-
-| Setting | Purpose |
-|---------|---------|
-| `watch.paths` | Folders to watch (empty = `data_dir`) |
-| `http.addr` | UI address (default `127.0.0.1:8787`) |
-| `huginn.enabled` | Turn AI analysis on/off |
-| `huginn.provider` | `kronk` (default in example) or `ollama` |
-| `huginn.text_model` / `vision_model` | Kronk GGUF ids or Ollama tags |
-| `watch.ignore_patterns` | Skip noise (e.g. `**/website/**`) |
-| `muninn.archive_dir` / `archive_rules` | Archive folder and age/type rules (Settings UI overrides YAML) |
-
-For analysis you typically need **Kronk** (`kronk server start`, port 11435) or **Ollama**, plus optional **Poppler** / **Tesseract** for PDFs and scans. With Ollama, verify models via `./scripts/verify-ollama.sh`.
-
-Documents and versions live next to your files under `.heimdall/` — safe to back up with the rest of the folder.
+Analysis typically needs **Kronk** or **Ollama**, optional Poppler/Tesseract. Data and versions live under `.heimdall/` next to your files.
