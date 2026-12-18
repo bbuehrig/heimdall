@@ -247,24 +247,7 @@ body {
   font-size: 1rem;
 }
 .skald-combo-go {
-  width: 2.35rem;
-  height: 2.35rem;
   flex-shrink: 0;
-  display: grid;
-  place-items: center;
-  border: 1px solid color-mix(in srgb, var(--accent, #3a6ea5) 35%, transparent);
-  border-radius: 0.65rem;
-  background: var(--accent, #3a6ea5);
-  color: #fff;
-  cursor: pointer;
-  padding: 0;
-}
-.skald-combo-go:hover {
-  filter: brightness(1.06);
-}
-.skald-combo-go:focus-visible {
-  outline: 2px solid var(--accent, #3a6ea5);
-  outline-offset: 2px;
 }
 .skald-row.is-muted {
   opacity: 0.55;
@@ -278,7 +261,7 @@ body {
 .skald-inv-head,
 .skald-inv-row {
   display: grid;
-  grid-template-columns: 8.5rem minmax(10rem, 1.4fr) 8.5rem minmax(8rem, 1fr) 7.5rem auto;
+  grid-template-columns: 8.5rem minmax(10rem, 1.4fr) 8.5rem minmax(7.5rem, 1fr) 4.75rem 2.5rem;
   gap: 0.65rem 1rem;
   align-items: center;
   padding: 0.7rem 0.35rem;
@@ -352,15 +335,34 @@ body {
 .skald-inv-pay.is-muted {
   color: var(--muted, #777);
 }
-.skald-inv-overdue {
-  background: color-mix(in srgb, #b33 18%, transparent);
-  color: #8a1f1f;
-  font-size: 0.7rem;
-  font-weight: 650;
-}
 .skald-inv-status {
   display: flex;
-  justify-content: flex-start;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.28rem;
+  min-width: 0;
+}
+.skald-inv-st {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  max-width: 100%;
+  padding: 0.12rem 0.35rem 0.12rem 0.22rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+.skald-inv-st-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+.skald-inv-st-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .skald-inv-st-draft {
   background: color-mix(in srgb, #888 16%, transparent);
@@ -370,35 +372,56 @@ body {
   background: color-mix(in srgb, #2a7a4b 16%, transparent);
   color: #1d5c38;
 }
+.skald-inv-st-sent {
+  background: color-mix(in srgb, #3a6ea5 16%, transparent);
+  color: #2a4f78;
+}
+.skald-inv-st-paid {
+  background: color-mix(in srgb, #1f6f5b 18%, transparent);
+  color: #145544;
+}
 .skald-inv-st-cancelled {
   background: color-mix(in srgb, #666 14%, transparent);
   color: #666;
 }
-.skald-inv-actions {
+.skald-inv-st-overdue {
+  background: color-mix(in srgb, #b33 18%, transparent);
+  color: #8a1f1f;
+}
+.skald-row-actions,
+.skald-inv-actions,
+.skald-proj-actions {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 0.35rem;
+  align-items: center;
+  gap: 0.3rem;
+  margin-left: auto;
+}
+.skald-row-actions .skald-icon-btn,
+.skald-inv-actions .skald-icon-btn,
+.skald-proj-actions .skald-icon-btn {
+  width: 2.2rem;
+  height: 2.2rem;
 }
 @media (max-width: 900px) {
   .skald-inv-head {
     display: none;
   }
   .skald-inv-row {
-    grid-template-columns: 1fr auto;
+    grid-template-columns: 1fr auto auto;
     grid-template-areas:
-      "num status"
-      "party party"
-      "gross pay"
-      "actions actions";
+      "num status actions"
+      "party party party"
+      "gross pay pay";
     gap: 0.35rem 0.75rem;
   }
   .skald-inv-num { grid-area: num; }
   .skald-inv-party { grid-area: party; }
   .skald-inv-gross { grid-area: gross; text-align: left; }
   .skald-inv-pay { grid-area: pay; justify-content: flex-end; }
-  .skald-inv-status { grid-area: status; justify-content: flex-end; }
-  .skald-inv-actions { grid-area: actions; justify-content: flex-start; }
+  .skald-inv-status { grid-area: status; align-items: flex-end; }
+  .skald-inv-actions { grid-area: actions; }
 }
 .skald-te-group {
   margin: 0.75rem 0 1.25rem;
@@ -502,11 +525,8 @@ body {
   color: var(--muted, #666);
   line-height: 1.3;
 }
-.skald-cust-row .skald-edit-cust {
-  width: 100%;
-  min-width: 6.5rem;
+.skald-cust-row .skald-row-actions {
   justify-self: end;
-  text-align: center;
 }
 @media (max-width: 720px) {
   .skald-cust-head {
@@ -521,7 +541,7 @@ body {
   }
   .skald-cust-num { grid-area: num; }
   .skald-cust-main { grid-area: main; }
-  .skald-cust-row .skald-edit-cust { grid-area: actions; width: 6.5rem; }
+  .skald-cust-row .skald-row-actions { grid-area: actions; }
 }
 .skald-art-group {
   margin-top: 0.35rem;
@@ -812,45 +832,16 @@ body {
   font-weight: 700;
   font-size: 1.45rem;
 }
-.skald-proj-actions,
 .skald-task-actions {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 0.35rem;
-  margin-left: auto;
-}
-.skald-proj-actions .btn {
-  min-width: 5.5rem;
-  text-align: center;
-}
-.skald-task-actions {
+  align-items: center;
+  gap: 0.3rem;
   margin-left: 0;
 }
-.skald-task-actions .skald-icon-btn {
-  width: 2.4rem;
-  height: 2.4rem;
-  border: 1px solid color-mix(in srgb, var(--border, #ddd) 80%, transparent);
-}
 .skald-task-actions .skald-complete {
-  margin-left: 0.7rem;
-}
-.skald-task-actions .skald-icon-btn.is-primary {
-  color: #fff;
-  background: var(--accent, #3a6ea5);
-  border-color: var(--accent, #3a6ea5);
-}
-.skald-task-actions .skald-icon-btn.is-primary:hover {
-  color: #fff;
-  filter: brightness(1.05);
-}
-.skald-task-actions .skald-icon-btn.is-stop.is-primary {
-  background: #b42318;
-  border-color: #b42318;
-}
-.skald-task-actions .skald-icon-btn:disabled {
-  opacity: 0.35;
-  cursor: not-allowed;
+  margin-left: 0.55rem;
 }
 .skald-timer-panel {
   margin-top: 0.75rem;
@@ -2028,6 +2019,39 @@ button:active {
 .icon-btn:hover {
   color: var(--accent);
   border-color: rgba(31, 111, 91, 0.4);
+}
+
+.skald-icon-btn {
+  width: 2.2rem;
+  height: 2.2rem;
+  border: 1px solid color-mix(in srgb, var(--border, #ddd) 80%, transparent);
+  flex-shrink: 0;
+}
+
+.skald-icon-btn.is-primary {
+  color: #fff;
+  background: var(--accent, #1f6f5b);
+  border-color: var(--accent, #1f6f5b);
+}
+
+.skald-icon-btn.is-primary:hover {
+  color: #fff;
+  filter: brightness(1.05);
+}
+
+.skald-icon-btn.is-stop.is-primary {
+  background: #b42318;
+  border-color: #b42318;
+}
+
+.skald-icon-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.skald-l-del {
+  width: 1.9rem;
+  height: 1.9rem;
 }
 
 .empty { color: var(--muted); margin: 0.5rem 0; }

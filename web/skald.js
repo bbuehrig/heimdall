@@ -235,11 +235,15 @@
   }
 
   function invoiceDocStatus(inv) {
-    if (inv.status === "draft") return { key: "draft", label: t("skaldStatus_draft"), cls: "skald-inv-st-draft" };
-    if (inv.status === "cancelled") return { key: "cancelled", label: t("skaldStatus_cancelled"), cls: "skald-inv-st-cancelled" };
-    if (inv.status === "paid") return { key: "approved", label: t("skaldStatus_approved"), cls: "skald-inv-st-approved" };
-    // approved | sent
-    return { key: "approved", label: t("skaldStatus_" + inv.status) || t("skaldStatus_approved"), cls: "skald-inv-st-approved" };
+    const key = ["draft", "approved", "sent", "paid", "cancelled"].includes(inv.status)
+      ? inv.status
+      : "approved";
+    return {
+      key,
+      label: t("skaldStatus_" + key) || key,
+      short: t("skaldStatusShort_" + key) || t("skaldStatus_" + key) || key,
+      cls: "skald-inv-st-" + key,
+    };
   }
 
   function invoicePaymentMeta(inv) {
@@ -264,6 +268,27 @@
     return { text: t("skaldPaymentOpen", { amount: fmtMoneyDE(open, currency) }), cls: "is-open" };
   }
 
+  function invoiceStatusIconsHTML(inv) {
+    const doc = invoiceDocStatus(inv);
+    const overdue = invoiceIsOverdue(inv);
+    const bits = [
+      `<span class="skald-inv-st ${doc.cls}" title="${esc(doc.label)}" aria-label="${esc(doc.label)}">
+        <span class="skald-inv-st-icon" aria-hidden="true">${iconInvoiceStatus(doc.key)}</span>
+        <span class="skald-inv-st-label">${esc(doc.short)}</span>
+      </span>`,
+    ];
+    if (overdue) {
+      const label = t("skaldOverdue");
+      bits.push(
+        `<span class="skald-inv-st skald-inv-st-overdue" title="${esc(label)}" aria-label="${esc(label)}">
+          <span class="skald-inv-st-icon" aria-hidden="true">${iconOverdue()}</span>
+          <span class="skald-inv-st-label">${esc(t("skaldOverdueShort") || label)}</span>
+        </span>`
+      );
+    }
+    return `<div class="skald-inv-status">${bits.join("")}</div>`;
+  }
+
   async function renderInvoices(list) {
     const [invoices, customers, projects] = await Promise.all([
       api("/invoices"),
@@ -286,9 +311,8 @@
           const number = inv.number || t("skaldDraft");
           const project = inv.project_id ? projName(inv.project_id) : "";
           const gross = fmtMoneyDE(inv.totals?.gross || 0, inv.currency || "EUR");
-          const doc = invoiceDocStatus(inv);
           const pay = invoicePaymentMeta(inv);
-          const overdue = invoiceIsOverdue(inv);
+          const isDraft = inv.status === "draft";
           return `<article class="skald-inv-row" data-skald-invoice="${esc(inv.id)}" tabindex="0" role="button">
             <div class="skald-inv-num">${esc(number)}</div>
             <div class="skald-inv-party">
@@ -298,18 +322,10 @@
             <div class="skald-inv-gross">${esc(gross)}</div>
             <div class="skald-inv-pay ${pay.cls}">
               <span>${esc(pay.text)}</span>
-              ${overdue ? `<span class="badge skald-inv-overdue">${esc(t("skaldOverdue"))}</span>` : ""}
             </div>
-            <div class="skald-inv-status">
-              <span class="badge ${doc.cls}">${esc(doc.label)}</span>
-            </div>
-            <div class="skald-inv-actions">
-              <button type="button" class="btn skald-open" data-id="${esc(inv.id)}">${esc(inv.status === "draft" ? t("skaldEdit") : t("skaldOpen"))}</button>
-              ${
-                inv.status === "draft" && !inv.immutable
-                  ? `<button type="button" class="btn skald-del-draft" data-id="${esc(inv.id)}">${esc(t("skaldDelete"))}</button>`
-                  : ""
-              }
+            ${invoiceStatusIconsHTML(inv)}
+            <div class="skald-row-actions skald-inv-actions">
+              ${rowOpenBtn(inv.id, isDraft)}
             </div>
           </article>`;
         })
@@ -331,19 +347,6 @@
     document.getElementById("skaldNewInvoice")?.addEventListener("click", () =>
       startNewInvoice(customersCache, projectsList)
     );
-    list.querySelectorAll(".skald-del-draft").forEach((btn) => {
-      btn.addEventListener("click", async (e) => {
-        e.stopPropagation();
-        const id = btn.dataset.id;
-        if (!id || !confirm(t("skaldConfirmDeleteDraft"))) return;
-        try {
-          await api(`/invoices/${id}`, { method: "DELETE" });
-          load();
-        } catch (err) {
-          alert(err.message);
-        }
-      });
-    });
     const openInv = (id) => {
       if (id) openInvoice(id);
     };
@@ -472,7 +475,7 @@
         <td><select class="skald-l-unit" ${readonly ? "disabled" : ""}>${unitOptionsHTML(l.unit || "HUR")}</select></td>
         <td><input class="skald-l-price" ${readonly ? "disabled" : ""} value="${esc(l.unit_price || "0")}" /></td>
         <td><select class="skald-l-tax" ${readonly ? "disabled" : ""}>${taxOptionsHTML(l.tax_rate || defaultTaxRateCache)}</select></td>
-        <td>${readonly ? "" : `<button type="button" class="btn skald-l-del" title="×">×</button>`}</td>
+        <td>${readonly ? "" : `<button type="button" class="icon-btn skald-icon-btn skald-l-del" aria-label="${esc(t("skaldDelete"))}" title="${esc(t("skaldDelete"))}">${iconTrash()}</button>`}</td>
       </tr>`
       )
       .join("");
@@ -490,7 +493,7 @@
             : `<button type="button" class="btn" id="skaldSaveDraft">${esc(t("skaldSaveDraft"))}</button>
                <button type="button" class="btn" id="skaldPreview">${esc(t("skaldPreviewPdf"))}</button>
                <button type="button" class="btn btn-primary" id="skaldApprove">${esc(t("skaldApprove"))}</button>
-               <button type="button" class="btn" id="skaldDeleteDraft">${esc(t("skaldDelete"))}</button>`
+               <button type="button" class="btn btn-danger" id="skaldDeleteDraft">${esc(t("skaldDelete"))}</button>`
         }
         ${
           readonly
@@ -672,7 +675,7 @@
           <td><select class="skald-l-unit">${unitOptionsHTML("HUR")}</select></td>
           <td><input class="skald-l-price" value="0.00" /></td>
           <td><select class="skald-l-tax">${taxOptionsHTML(defaultTaxRateCache)}</select></td>
-          <td><button type="button" class="btn skald-l-del">×</button></td>
+          <td><button type="button" class="icon-btn skald-icon-btn skald-l-del" aria-label="${esc(t("skaldDelete"))}" title="${esc(t("skaldDelete"))}">${iconTrash()}</button></td>
         </tr>`
       );
       bindLineDeletes();
@@ -689,7 +692,7 @@
           <td><select class="skald-l-unit">${unitOptionsHTML(a.unit || (isServiceArticle(a) ? "HUR" : "C62"))}</select></td>
           <td><input class="skald-l-price" value="${esc(a.unit_price)}" /></td>
           <td><select class="skald-l-tax">${taxOptionsHTML(a.tax_rate || defaultTaxRateCache)}</select></td>
-          <td><button type="button" class="btn skald-l-del">×</button></td>
+          <td><button type="button" class="icon-btn skald-icon-btn skald-l-del" aria-label="${esc(t("skaldDelete"))}" title="${esc(t("skaldDelete"))}">${iconTrash()}</button></td>
         </tr>`
       );
       e.target.value = "";
@@ -893,9 +896,9 @@
         ${metaBits.map((b) => `<span class="skald-proj-meta">${esc(b)}</span>`).join("")}
         ${budgetBarHTML(p)}
       </div>
-      <div class="skald-proj-actions">
-        <button type="button" class="btn skald-invoice-proj" data-id="${esc(p.id)}">${esc(t("skaldInvoiceFromProject"))}</button>
-        <button type="button" class="btn skald-edit-proj" data-id="${esc(p.id)}">${esc(t("skaldEdit"))}</button>
+      <div class="skald-row-actions skald-proj-actions">
+        ${rowInvoiceBtn(p.id)}
+        ${rowEditBtn(p.id, "skald-edit-proj")}
       </div>
     </article>`;
   }
@@ -1036,7 +1039,7 @@
         ${id && existing ? budgetBarHTML(existing) : ""}
         <div class="drawer-actions">
           <button type="button" class="btn btn-primary" id="sp_save">${esc(t("skaldSave"))}</button>
-          ${id ? `<button type="button" class="btn" id="sp_del">${esc(t("skaldDelete"))}</button>` : ""}
+          ${id ? `<button type="button" class="btn btn-danger" id="sp_del">${esc(t("skaldDelete"))}</button>` : ""}
         </div>
         <span id="sp_status" class="meta"></span>
       </div>`;
@@ -1123,7 +1126,7 @@
         <span class="skald-cust-name">${esc(c.name)}</span>
         ${metaBits.map((b) => `<span class="skald-cust-meta">${esc(b)}</span>`).join("")}
       </div>
-      <button type="button" class="btn skald-edit-cust" data-id="${esc(c.id)}">${esc(t("skaldEdit"))}</button>
+      <div class="skald-row-actions">${rowEditBtn(c.id, "skald-edit-cust")}</div>
     </article>`;
   }
 
@@ -1133,7 +1136,7 @@
       .sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), undefined, { sensitivity: "base" }));
     list.innerHTML = `
       <div class="skald-toolbar">
-        <button type="button" class="btn" id="skaldNewCustomerBtn">${esc(t("skaldNewCustomer"))}</button>
+        <button type="button" class="btn btn-primary" id="skaldNewCustomerBtn">${esc(t("skaldNewCustomer"))}</button>
       </div>
       ${
         customers.length
@@ -1210,7 +1213,7 @@
           <textarea id="sc_notes" rows="2">${esc(c.notes || "")}</textarea></label>
         <div class="drawer-actions">
           <button type="button" class="btn btn-primary" id="sc_save">${esc(t("skaldSave"))}</button>
-          ${id ? `<button type="button" class="btn" id="sc_del">${esc(t("skaldDelete"))}</button>` : ""}
+          ${id ? `<button type="button" class="btn btn-danger" id="sc_del">${esc(t("skaldDelete"))}</button>` : ""}
         </div>
         <span id="sc_status" class="meta"></span>
       </div>`;
@@ -1255,7 +1258,7 @@
         ${tax ? `<span class="skald-art-meta">${esc(tax)}</span>` : ""}
       </div>
       <span class="skald-art-price">${esc(price)} <span class="skald-art-per">/ ${esc(unitLabel(a.unit))}</span></span>
-      <button type="button" class="btn skald-edit-art" data-id="${esc(a.id)}">${esc(t("skaldEdit"))}</button>
+      <div class="skald-row-actions">${rowEditBtn(a.id, "skald-edit-art")}</div>
     </article>`;
   }
 
@@ -1305,7 +1308,7 @@
       .slice()
       .sort((a, b) => String(a.description || "").localeCompare(String(b.description || ""), undefined, { sensitivity: "base" }));
     list.innerHTML = `
-      <div class="skald-toolbar"><button type="button" class="btn" id="skaldNewArticleBtn">${esc(t("skaldNewArticle"))}</button></div>
+      <div class="skald-toolbar"><button type="button" class="btn btn-primary" id="skaldNewArticleBtn">${esc(t("skaldNewArticle"))}</button></div>
       ${articleGroupHTML("service", t("skaldKindService"), services, t("skaldEmptyServices"))}
       ${articleGroupHTML("product", t("skaldKindProduct"), products, t("skaldEmptyProducts"))}`;
     document.getElementById("skaldNewArticleBtn")?.addEventListener("click", () => editArticle(null));
@@ -1367,7 +1370,7 @@
           <select id="sa_tax_rate">${taxOptionsHTML(a.tax_rate || defaultTaxRateCache)}</select></label>
         <div class="drawer-actions">
           <button type="button" class="btn btn-primary" id="sa_save">${esc(t("skaldSave"))}</button>
-          ${id ? `<button type="button" class="btn" id="sa_del">${esc(t("skaldDelete"))}</button>` : ""}
+          ${id ? `<button type="button" class="btn btn-danger" id="sa_del">${esc(t("skaldDelete"))}</button>` : ""}
         </div>
         <span id="sa_status" class="meta"></span>
       </div>`;
@@ -1489,6 +1492,74 @@
 
   function iconCheck() {
     return `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5.5 12.2l4.2 4.2 8.8-9" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  }
+
+  function iconEdit() {
+    return `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4.5 19.5h4.2L19 9.2 14.8 5 4.5 15.3v4.2z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M13.2 6.6l4.2 4.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`;
+  }
+
+  function iconOpen() {
+    return `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M8 5.5H6.5A2 2 0 0 0 4.5 7.5v11A2 2 0 0 0 6.5 20.5h11a2 2 0 0 0 2-2V16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M12 12.5V4.5M12 4.5l3.2 3.2M12 4.5L8.8 7.7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  }
+
+  function iconTrash() {
+    return `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M8.5 6.5V5.2A1.2 1.2 0 0 1 9.7 4h4.6a1.2 1.2 0 0 1 1.2 1.2v1.3M5.5 6.5h13M9.2 10v6.5M12 10v6.5M14.8 10v6.5M7.2 6.5l.7 12.2A1.4 1.4 0 0 0 9.3 20h5.4a1.4 1.4 0 0 0 1.4-1.3l.7-12.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  }
+
+  function iconInvoice() {
+    return `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 3.5h7l3 3V20a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M14 3.5V7h3.5M8.5 12h7M8.5 15.5h7M8.5 19h4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
+  }
+
+  /** Shared row-action icon button (lists). */
+  function rowIconBtn({ cls, idAttr = "data-id", id, label, icon, extra = "" }) {
+    return `<button type="button" class="icon-btn skald-icon-btn ${cls}" ${idAttr}="${esc(id)}" aria-label="${esc(label)}" title="${esc(label)}" ${extra}>${icon}</button>`;
+  }
+
+  function rowEditBtn(id, cls = "skald-edit") {
+    return rowIconBtn({ cls, id, label: t("skaldEdit"), icon: iconEdit() });
+  }
+
+  function rowOpenBtn(id, isDraft = false) {
+    const label = isDraft ? t("skaldEdit") : t("skaldOpen");
+    return rowIconBtn({
+      cls: "skald-open",
+      id,
+      label,
+      icon: isDraft ? iconEdit() : iconOpen(),
+    });
+  }
+
+  function rowDeleteBtn(id, cls = "skald-del") {
+    return rowIconBtn({ cls, id, label: t("skaldDelete"), icon: iconTrash() });
+  }
+
+  function rowInvoiceBtn(id) {
+    return rowIconBtn({
+      cls: "skald-invoice-proj",
+      id,
+      label: t("skaldInvoiceFromProject"),
+      icon: iconInvoice(),
+    });
+  }
+
+  function iconOverdue() {
+    return `<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M12 3.8L21 19.5H3L12 3.8z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M12 9.5v4.2M12 16.6h.01" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`;
+  }
+
+  function iconInvoiceStatus(key) {
+    switch (key) {
+      case "draft":
+        return `<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><circle cx="12" cy="12" r="7.25" fill="none" stroke="currentColor" stroke-width="1.7" stroke-dasharray="2.5 2.2"/><path d="M12 8.2v4.3M12 15.6h.01" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`;
+      case "sent":
+        return `<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M4.5 12l15-6.5L14 19.5l-2.2-5.4L4.5 12z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>`;
+      case "paid":
+        return `<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><circle cx="12" cy="12" r="7.25" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M8.2 12.2l2.5 2.5 5.1-5.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+      case "cancelled":
+        return `<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><circle cx="12" cy="12" r="7.25" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M9 9l6 6M15 9l-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`;
+      case "approved":
+      default:
+        return `<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M7 3.8h7.2L19 8.6v11.6H7V3.8z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M14.2 3.8v4.8H19M9.2 13.2l2 2 4-4.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    }
   }
 
   function taskDurationHTML(task) {
@@ -1722,12 +1793,7 @@
           </div>
           <div class="doc-side skald-te-side">
             <span class="badge ${badgeClass}">${esc(badge)}</span>
-            ${
-              !locked
-                ? `<button type="button" class="btn skald-edit-te" data-id="${esc(e.id)}">${esc(t("skaldEdit"))}</button>
-                   <button type="button" class="btn skald-del-te" data-id="${esc(e.id)}">${esc(t("skaldDelete"))}</button>`
-                : ""
-            }
+            ${!locked ? `<div class="skald-row-actions">${rowEditBtn(e.id, "skald-edit-te")}</div>` : ""}
           </div>
         </article>`;
           })
@@ -1868,17 +1934,6 @@
         openTeEdit(btn.dataset.id);
       })
     );
-    list.querySelectorAll(".skald-del-te").forEach((btn) =>
-      btn.addEventListener("click", async () => {
-        if (!confirm(t("skaldConfirmDelete"))) return;
-        try {
-          await api(`/time-entries/${btn.dataset.id}`, { method: "DELETE" });
-          load();
-        } catch (err) {
-          alert(err.message);
-        }
-      })
-    );
     startTaskLiveTicker();
   }
 
@@ -1903,7 +1958,7 @@
           <input id="te_notes" value="${esc(e.notes || "")}" /></label>
         <div class="drawer-actions">
           <button type="button" class="btn btn-primary" id="te_save">${esc(t("skaldSave"))}</button>
-          <button type="button" class="btn" id="te_del">${esc(t("skaldDelete"))}</button>
+          <button type="button" class="btn btn-danger" id="te_del">${esc(t("skaldDelete"))}</button>
         </div>
         <span id="te_status" class="meta"></span>
       </div>`;
@@ -2179,7 +2234,7 @@
               <span class="skald-task-title">${esc(c.title)}</span>
               <span class="skald-task-service">${esc(c.service_name || "")}</span>
             </div>
-            <button type="button" class="skald-combo-go" data-project-id="${esc(c.project_id)}" data-service-id="${esc(c.service_article_id)}" data-title="${esc(c.title || "")}" aria-label="${esc(t("skaldQuickStartCombo"))}" title="${esc(t("skaldQuickStartCombo"))}">${iconPlay()}</button>
+            <button type="button" class="icon-btn skald-icon-btn is-primary skald-combo-go" data-project-id="${esc(c.project_id)}" data-service-id="${esc(c.service_article_id)}" data-title="${esc(c.title || "")}" aria-label="${esc(t("skaldQuickStartCombo"))}" title="${esc(t("skaldQuickStartCombo"))}">${iconPlay()}</button>
           </div>`
           )
           .join("")}
