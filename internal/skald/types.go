@@ -177,9 +177,10 @@ type Project struct {
 	ArticleIDs     []string  `json:"article_ids"`           // at least one product/service
 	BudgetQty      string    `json:"budget_qty,omitempty"`  // e.g. "40"
 	BudgetUnit     string    `json:"budget_unit,omitempty"` // usually HUR (hours)
-	StartDate      string    `json:"start_date,omitempty"`
-	EndDate        string    `json:"end_date,omitempty"`
-	Members        string    `json:"members,omitempty"` // Papierkram „Mitglieder“
+	StartDate         string    `json:"start_date,omitempty"`
+	EndDate           string    `json:"end_date,omitempty"`
+	PaymentTermsDays  int       `json:"payment_terms_days,omitempty"` // 0 = inherit customer / default
+	Members           string    `json:"members,omitempty"` // Papierkram „Mitglieder“
 	Notes          string    `json:"notes,omitempty"`
 	ExternalID     string    `json:"external_id,omitempty"`
 	ExternalSource string    `json:"external_source,omitempty"`
@@ -305,8 +306,9 @@ type Invoice struct {
 	Lines          []Line       `json:"lines"`
 	TimeDetails    []TimeDetail `json:"time_details,omitempty"` // PDF page 2 (Abgerechnete Zeiten)
 	Currency       string       `json:"currency"`
-	IssueDate      string     `json:"issue_date,omitempty"`
-	DueDate        string     `json:"due_date,omitempty"`
+	IssueDate         string `json:"issue_date,omitempty"`
+	DueDate           string `json:"due_date,omitempty"`
+	PaymentTermsDays  int    `json:"payment_terms_days,omitempty"`
 	DeliveryDate   string     `json:"delivery_date,omitempty"`
 	PeriodStart    string     `json:"period_start,omitempty"` // Leistungszeitraum
 	PeriodEnd      string     `json:"period_end,omitempty"`

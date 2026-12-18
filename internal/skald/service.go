@@ -392,9 +392,8 @@ func (s *Service) CreateInvoice(customerID, projectID string) (Invoice, error) {
 	}
 	if cust, err := s.store.GetCustomer(customerID); err == nil {
 		inv.BuyerReference = cust.BuyerReference
-		if cust.PaymentTermsDays > 0 {
-			inv.DueDate = now.AddDate(0, 0, cust.PaymentTermsDays).Format("2006-01-02")
-		}
+		inv.PaymentTermsDays = resolvePaymentTermsDays(proj.PaymentTermsDays, cust.PaymentTermsDays)
+		inv.DueDate = dueDateFromIssue(today, inv.PaymentTermsDays)
 	}
 	if projectID != "" {
 		inv.Subject = proj.Name
@@ -471,6 +470,7 @@ func (s *Service) UpdateInvoice(inv Invoice) (Invoice, error) {
 		return Invoice{}, fmt.Errorf("%w: %v", ErrValidation, err)
 	}
 	inv.Totals = totals
+	applyInvoicePaymentTerms(&inv, existing)
 	inv.Replaces = existing.Replaces
 	if len(inv.TimeDetails) == 0 {
 		inv.TimeDetails = existing.TimeDetails
@@ -790,6 +790,7 @@ func (s *Service) Approve(id string) (Invoice, error) {
 	if inv.DeliveryDate == "" {
 		inv.DeliveryDate = inv.IssueDate
 	}
+	s.fillInvoicePaymentTerms(&inv, customer)
 	year := parseYear(inv.IssueDate, now.Year())
 
 	var number string
@@ -956,6 +957,76 @@ func validateParty(name, street, zip, city, country, email string) error {
 		return fmt.Errorf("email (electronic address) required for XRechnung")
 	}
 	return nil
+}
+
+const DefaultPaymentTermsDays = 7
+
+func resolvePaymentTermsDays(projectDays, customerDays int) int {
+	if projectDays > 0 {
+		return projectDays
+	}
+	if customerDays > 0 {
+		return customerDays
+	}
+	return DefaultPaymentTermsDays
+}
+
+func dueDateFromIssue(issue string, days int) string {
+	if days < 0 {
+		days = 0
+	}
+	t, err := parseDate(issue)
+	if err != nil {
+		return ""
+	}
+	return t.AddDate(0, 0, days).Format("2006-01-02")
+}
+
+func daysBetweenDates(issue, due string) int {
+	a, errA := parseDate(issue)
+	b, errB := parseDate(due)
+	if errA != nil || errB != nil {
+		return 0
+	}
+	days := int(b.Sub(a).Hours() / 24)
+	if days < 0 {
+		return 0
+	}
+	return days
+}
+
+func (s *Service) inheritedPaymentTermsDays(inv Invoice, customer Customer) int {
+	projectDays := 0
+	if inv.ProjectID != "" {
+		if p, err := s.store.GetProject(inv.ProjectID); err == nil {
+			projectDays = p.PaymentTermsDays
+		}
+	}
+	return resolvePaymentTermsDays(projectDays, customer.PaymentTermsDays)
+}
+
+func applyInvoicePaymentTerms(inv *Invoice, existing Invoice) {
+	if inv.PaymentTermsDays <= 0 {
+		inv.PaymentTermsDays = existing.PaymentTermsDays
+	}
+	if inv.PaymentTermsDays > 0 && strings.TrimSpace(inv.IssueDate) != "" {
+		if due := dueDateFromIssue(inv.IssueDate, inv.PaymentTermsDays); due != "" {
+			inv.DueDate = due
+		}
+	}
+}
+
+func (s *Service) fillInvoicePaymentTerms(inv *Invoice, customer Customer) {
+	if inv.PaymentTermsDays <= 0 && strings.TrimSpace(inv.DueDate) != "" {
+		inv.PaymentTermsDays = daysBetweenDates(inv.IssueDate, inv.DueDate)
+		return
+	}
+	if inv.PaymentTermsDays <= 0 {
+		inv.PaymentTermsDays = s.inheritedPaymentTermsDays(*inv, customer)
+	}
+	if due := dueDateFromIssue(inv.IssueDate, inv.PaymentTermsDays); due != "" {
+		inv.DueDate = due
+	}
 }
 
 func firstNonEmpty(vals ...string) string {

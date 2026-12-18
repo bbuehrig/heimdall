@@ -1,6 +1,6 @@
 # Heimdall documentation
 
-**User handbooks** (English + German) structured as: Overview → Folders (incl. AI/OCR) → Archive → Invoices (SKALD, incl. list icon legend) → Search → Settings → Install. Operator detail stays in the root [README](../README.md).
+**User handbooks** (English + German) structured as: Overview → Folders (incl. AI/OCR) → Archive → Invoices (SKALD, incl. list icon legend, filters, due date / payment terms) → Search → Settings → Install. Operator detail stays in the root [README](../README.md).
 
 Keep guides in sync with behaviour changes; also update [`CHANGELOG.md`](../CHANGELOG.md) and [`README.md`](../README.md).
 

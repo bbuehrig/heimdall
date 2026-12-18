@@ -102,6 +102,57 @@ func TestApproveWritesPDFAAndXML(t *testing.T) {
 	}
 }
 
+func TestApproveFillsMissingDueDate(t *testing.T) {
+	root := t.TempDir()
+	meta := filepath.Join(root, ".heimdall")
+	svc, err := New(Config{Enabled: true, OutputDir: "Ausgangsrechnungen"}, meta, root, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seller := Seller{
+		Name: "Nordlicht GmbH", Street: "Demostr. 1", PostalCode: "30159", City: "Hannover",
+		CountryCode: "DE", VATID: "DE123456789", IBAN: "DE02120300000000202051",
+		Email: "billing@nordlicht.example", Phone: "+49 511 0000", ContactName: "Buchhaltung",
+		DefaultCurrency: "EUR", DefaultTaxRate: "19", PaymentMeansCode: "30",
+	}
+	if err := svc.SaveSeller(seller); err != nil {
+		t.Fatal(err)
+	}
+	cust, err := svc.UpsertCustomer(Customer{
+		Name: "Client Corp AG", Street: "Kundenweg 2", PostalCode: "80331", City: "München",
+		CountryCode: "DE", VATID: "DE987654321", Email: "ap@client.example",
+		BuyerReference: "LR-DEMO-1", PaymentTermsDays: 10,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	inv, err := svc.CreateInvoice(cust.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	inv.Lines = []Line{{
+		Description: "Beratung", Quantity: "1", Unit: "HUR", UnitPrice: "100.00",
+		TaxRate: "19", TaxCategory: "S",
+	}}
+	inv.IssueDate = "2026-12-01"
+	inv.DeliveryDate = inv.IssueDate
+	inv.DueDate = ""
+	inv.PaymentTermsDays = 0
+	if err := svc.store.SaveInvoice(inv); err != nil {
+		t.Fatal(err)
+	}
+	out, err := svc.Approve(inv.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.PaymentTermsDays != 10 {
+		t.Fatalf("payment_terms_days = %d, want 10", out.PaymentTermsDays)
+	}
+	if out.DueDate != "2026-12-11" {
+		t.Fatalf("due_date = %q, want 2026-12-11 from payment terms", out.DueDate)
+	}
+}
+
 func containsBytes(b, sub []byte) bool {
 	return len(sub) == 0 || (len(b) >= len(sub) && stringIndex(b, sub) >= 0)
 }

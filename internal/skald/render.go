@@ -95,6 +95,12 @@ func (s *Service) PreviewPDF(id string, override *Invoice) ([]byte, error) {
 		inv.Currency = firstNonEmpty(override.Currency, inv.Currency)
 		inv.IssueDate = firstNonEmpty(override.IssueDate, inv.IssueDate)
 		inv.DueDate = override.DueDate
+		if override.PaymentTermsDays > 0 {
+			inv.PaymentTermsDays = override.PaymentTermsDays
+			if due := dueDateFromIssue(inv.IssueDate, inv.PaymentTermsDays); due != "" {
+				inv.DueDate = due
+			}
+		}
 		inv.DeliveryDate = override.DeliveryDate
 		inv.PeriodStart = override.PeriodStart
 		inv.PeriodEnd = override.PeriodEnd

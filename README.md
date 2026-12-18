@@ -53,16 +53,17 @@ SKALD is the composing counterpart to HUGINN’s inbound analysis: customers, li
 
 | Function | Description |
 |----------|-------------|
-| Kundenverwaltung | Address, VAT ID, payment terms (JSON under `.heimdall/skald/customers/`) |
+| Kundenverwaltung | Address, VAT ID, optional payment terms (JSON under `.heimdall/skald/customers/`) |
 | Artikel und Leistungen | Reusable invoice line items |
-| Rechnungserstellung | Free lines or articles; quantities, unit prices, discounts |
+| Rechnungserstellung | Free lines or articles; quantities, unit prices, discounts; due date from payment terms |
+| Zahlungsziel | Days on the draft; optional on customer/project (project wins); default 7 days |
 | Steuerlogik | Rates and EN 16931 categories (S/Z/E/AE) |
 | Nummernkreise | Invoice, article, and service series (`{prefix}-{yyyy}-{####}` / `{prefix}-{####}`) |
-| Zeiten / Projekte | Tasks with timer; bill unbilled time; project budgets |
+| Zeiten / Projekte | Tasks with timer; bill unbilled time; project budgets; optional project payment terms |
 | PDF/A + ZUGFeRD | Human-readable PDF/A-3 with embedded CII |
 | E-Rechnung XML | Same CII extracted beside the PDF for pure XRechnung exchange |
 | Versand | Download always; optional SMTP (`skald.smtp`) |
-| Statusverwaltung | Draft → approved → paid (partial payments) / cancelled |
+| Statusverwaltung | Draft → approved → paid (partial payments) / cancelled; overdue from the due date |
 
 UI: side-nav **Rechnungen / Invoices**. Config: `skald` in [`config.example.yaml`](./config.example.yaml).
 
@@ -82,7 +83,7 @@ to the browser locale (`fr-BE`/`nl-BE` → French/Dutch).
 | **Ordner → Spalten** | Miller columns along the path (context without a full tree) |
 | **Ordner → Neueste** | Chronological file list (active documents only) |
 | **Archiv** | Shelved documents; archive moves the file under `Archiv/`; rules by age+type (`muninn.archive_rules`, optional auto) |
-| **Rechnungen** | SKALD: invoices, time/tasks, projects, customers, articles; draft/approve; PDF/A+XML |
+| **Rechnungen** | SKALD: invoices, time/tasks, projects, customers, articles; draft/approve; PDF/A+XML; list filters and overdue work list |
 | **Suche** | Header search (MUNINN FTS5 + SKALD entities when Everywhere); type chips **above** the field; optional folder scope; `archived:yes` |
 | **Einstellungen** | Language; Archive rules; Invoicing (seller, layout, number series, output folder, CSV) |
 | **Hilfe** | Embedded handbook; opens at the section for the current view |
@@ -403,8 +404,8 @@ Workflow: `.github/workflows/ci.yml`
 
 ```bash
 # after updating CHANGELOG.md + internal/version/version.go
-git tag v0.3.1
-git push origin v0.3.1
+git tag v0.3.2
+git push origin v0.3.2
 ```
 
 ## Config

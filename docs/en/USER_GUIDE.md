@@ -131,9 +131,9 @@ Items
 
 | Piece | Role |
 |-------|------|
-| **Customer** | Bill-to party (address, VAT ID, payment terms) |
+| **Customer** | Bill-to party (address, VAT ID, optional payment terms) |
 | **Items** | Line templates: product or service with SKU, price, tax rate |
-| **Project** | Work package for a customer; allowed services; optional budget |
+| **Project** | Work package for a customer; allowed services; optional budget and payment terms |
 | **Task / time** | Work on a project; timer; **Done** → time entry (15-minute rounding) |
 | **Invoice** | Document to the customer; immutable after approve (PDF/A + XML) |
 
@@ -180,11 +180,15 @@ Lists (invoices, customers, projects, items, time) use **the same icon buttons**
 
 **Delete** is not in the lists — only in the edit screen (red Delete button).
 
+The invoice list can be filtered: **All · Draft · Open · Overdue · Paid · Cancelled**. The **Due** column shows the date plus days remaining or overdue. Overdue is computed when the list opens: approved or sent invoices with an open amount whose **Due** date is before today. Drafts, paid, and cancelled invoices are not marked overdue. If an older approved invoice has no due date, the issue date is used (same as the PDF). If invoices are overdue, a work bar shows count and open amount; Open/Overdue sort by due date.
+
+**Due** comes from **payment terms** (days): invoice date plus payment terms. Typical values are 7, 14 or 30 days; any other day count is allowed. You can change the terms on a draft. They can also sit on the customer or project; the project wins. If neither is set, the default is **7 days**.
+
 ![Invoice list](../images/08-skald-invoices.png)
 
 ### 4.4 Customers, items, projects
 
-Tab **Customers** → **New customer**. Required: name and a sensible address/email for XRechnung.
+Tab **Customers** → **New customer**. Required: name and a sensible address/email for XRechnung. Payment terms are optional (empty = 7 days).
 
 ![Customers](../images/11-skald-customers.png)
 
@@ -192,7 +196,7 @@ Tab **Items**: service (often hour `HUR`) or product. Empty SKU → next number 
 
 ![Items](../images/12-skald-articles.png)
 
-Tab **Projects**: name, customer, at least one service, optional hour budget. You can start an invoice from a project.
+Tab **Projects**: name, customer, at least one service, optional hour budget and payment terms. You can start an invoice from a project.
 
 ![Projects](../images/10-skald-projects.png)
 
@@ -215,8 +219,9 @@ Tab **Time**.
 1. Tab **Invoices** → **New invoice**.
 2. Customer (or via project), optional project.
 3. Add lines (often from items).
-4. Save, check preview.
-5. **Approve** — PDF/A ZUGFeRD + XRechnung XML in the output folder.
+4. Check or change **payment terms** — they set the **Due** date.
+5. Save, check preview.
+6. **Approve** — PDF/A ZUGFeRD + XRechnung XML in the output folder.
 
 **Option B — from time:** select open entries → create invoice → approve.
 

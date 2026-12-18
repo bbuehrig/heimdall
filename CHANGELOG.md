@@ -4,6 +4,24 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versioning follows [Semantic Versioning](https://semver.org/).
 Current version: see `internal/version/version.go`.
 
+### Unreleased
+
+### 0.3.2 – SKALD filters, overdue work list, payment terms
+
+- **SKALD UI**
+  - Invoice list filters: All / Draft / Open / Overdue / Paid / Cancelled.
+  - Overdue work list: **Due** column with days remaining or overdue, banner
+    with count and open amount; Open/Overdue sorted by due date. Overdue is
+    computed when the list opens. Drafts, paid, and cancelled invoices are not
+    marked overdue. Missing due dates on frozen invoices fall back to the
+    issue date (same as the PDF).
+  - Payment terms set **Due** = invoice date + days. Presets 7 / 14 / 30, or
+    any other day count. Optional on customer and project (project overrides
+    customer). Default **7 days** when neither is set. Editable on the draft.
+- **Documentation**
+  - EN/DE handbooks and README: filters, due date, overdue rules, payment terms.
+  - Handbook screenshots refreshed.
+
 ### 0.3.1 – SKALD list icons and handbook legend
 
 - **SKALD UI**

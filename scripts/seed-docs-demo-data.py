@@ -323,6 +323,7 @@ def main() -> None:
     task_id = "demo-task-redesign"
     te_id = "demo-te-1"
     inv_draft = "demo-inv-draft"
+    inv_overdue = "demo-inv-overdue"
 
     def write_skald(rel: str, obj: dict) -> None:
         (skald / rel).write_text(json.dumps(obj, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -472,6 +473,7 @@ def main() -> None:
             "currency": "EUR",
             "issue_date": now.strftime("%Y-%m-%d"),
             "due_date": (now + timedelta(days=14)).strftime("%Y-%m-%d"),
+            "payment_terms_days": 14,
             "subject": "Website Redesign — März",
             "lines": [
                 {
@@ -498,6 +500,39 @@ def main() -> None:
             "artifacts": {},
             "created_at": now.isoformat().replace("+00:00", "Z"),
             "updated_at": now.isoformat().replace("+00:00", "Z"),
+        },
+    )
+    overdue_issue = now - timedelta(days=21)
+    overdue_due = now - timedelta(days=7)
+    write_skald(
+        f"invoices/{inv_overdue}.json",
+        {
+            "id": inv_overdue,
+            "status": "sent",
+            "number": "R-00098",
+            "customer_id": cust_id,
+            "project_id": proj_id,
+            "currency": "EUR",
+            "issue_date": overdue_issue.strftime("%Y-%m-%d"),
+            "due_date": overdue_due.strftime("%Y-%m-%d"),
+            "payment_terms_days": 14,
+            "subject": "Website Redesign — Februar",
+            "immutable": True,
+            "lines": [
+                {
+                    "article_id": art_svc,
+                    "description": "Beratung Web",
+                    "quantity": "8",
+                    "unit": "HUR",
+                    "unit_price": "95.00",
+                    "tax_rate": "19",
+                    "tax_category": "S",
+                }
+            ],
+            "totals": {"net": "760.00", "tax": "144.40", "gross": "904.40"},
+            "artifacts": {},
+            "created_at": overdue_issue.isoformat().replace("+00:00", "Z"),
+            "updated_at": overdue_due.isoformat().replace("+00:00", "Z"),
         },
     )
 

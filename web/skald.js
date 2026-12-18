@@ -1,6 +1,7 @@
 /* SKALD outbound invoicing UI — list + full-screen editor */
 (function () {
   let panel = "invoices";
+  let invoiceListFilter = "all"; // all | draft | open | overdue | paid | cancelled
   let skaldStatus = { enabled: true, smtp_configured: false };
   let customersCache = [];
   let articlesCache = [];
@@ -225,11 +226,87 @@
     return Math.max(0, Math.round((gross - paid) * 100) / 100);
   }
 
+  const DEFAULT_PAYMENT_TERMS_DAYS = 7;
+
+  function addDaysISO(iso, days) {
+    const m = String(iso || "").match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!m) return "";
+    const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    if (Number.isNaN(d.getTime())) return "";
+    d.setDate(d.getDate() + Number(days || 0));
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  }
+
+  function daysBetweenISO(from, to) {
+    const a = String(from || "").match(/^(\d{4})-(\d{2})-(\d{2})/);
+    const b = String(to || "").match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!a || !b) return 0;
+    const da = Date.UTC(Number(a[1]), Number(a[2]) - 1, Number(a[3]));
+    const db = Date.UTC(Number(b[1]), Number(b[2]) - 1, Number(b[3]));
+    const days = Math.round((db - da) / 86400000);
+    return days > 0 ? days : 0;
+  }
+
+  function resolvePaymentTermsDays(customerId, projectId, projectsList) {
+    const proj = (projectsList || []).find((x) => x.id === projectId);
+    if (Number(proj?.payment_terms_days) > 0) return Number(proj.payment_terms_days);
+    const cust = customersCache.find((x) => x.id === customerId);
+    if (Number(cust?.payment_terms_days) > 0) return Number(cust.payment_terms_days);
+    return DEFAULT_PAYMENT_TERMS_DAYS;
+  }
+
+  function invoiceTermsDays(inv, projectsList, readonly) {
+    if (Number(inv.payment_terms_days) > 0) return Number(inv.payment_terms_days);
+    const due = inv.due_date || (readonly ? inv.issue_date : "");
+    if (due && inv.issue_date) return daysBetweenISO(inv.issue_date, due);
+    if (readonly) return 0;
+    return resolvePaymentTermsDays(inv.customer_id, inv.project_id, projectsList);
+  }
+
+  function paymentTermsFieldHTML(inputId, days, opts = {}) {
+    const optional = !!opts.optional;
+    const n = Number(days);
+    const val = n > 0 ? String(n) : "";
+    const chips = [7, 14, 30]
+      .map(
+        (d) =>
+          `<button type="button" class="skald-terms-chip${n === d ? " is-active" : ""}" data-terms-for="${esc(inputId)}" data-days="${d}" ${opts.disabled ? "disabled" : ""}>${d}</button>`
+      )
+      .join("");
+    return `<label class="skald-field skald-terms-field"><span>${esc(t("skaldPaymentDays"))}</span>
+      <div class="skald-terms">
+        ${chips}
+        <input id="${esc(inputId)}" type="number" min="0" step="1" value="${esc(val)}" placeholder="${esc(opts.placeholder || "")}" ${opts.disabled ? "disabled" : ""} />
+      </div>
+      ${opts.hint ? `<span class="meta">${esc(opts.hint)}</span>` : optional ? `<span class="meta">${esc(t("skaldPaymentDaysOptional"))}</span>` : ""}
+    </label>`;
+  }
+
+  function bindPaymentTermsChips(root) {
+    (root || document).querySelectorAll(".skald-terms-chip").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const input = document.getElementById(btn.dataset.termsFor);
+        if (!input || input.disabled) return;
+        input.value = btn.dataset.days || "";
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+    });
+  }
+
+  function invoiceDueDate(inv) {
+    if (inv.due_date) return inv.due_date;
+    // Frozen PDFs treat a missing due date as the issue date.
+    return inv.issue_date || "";
+  }
+
   function invoiceIsOverdue(inv) {
-    if (!inv.due_date) return false;
+    const dueDate = invoiceDueDate(inv);
+    if (!dueDate) return false;
     if (inv.status === "paid" || inv.status === "cancelled" || inv.status === "draft") return false;
     if (invoiceOpenAmount(inv) <= 0) return false;
-    const due = new Date(`${inv.due_date}T23:59:59`);
+    const due = new Date(`${dueDate}T23:59:59`);
     if (Number.isNaN(due.getTime())) return false;
     return due < new Date();
   }
@@ -252,11 +329,11 @@
     if (inv.status === "cancelled") {
       return { text: "—", cls: "is-muted" };
     }
-    if (inv.status === "paid" || open <= 0) {
-      return { text: t("skaldPaymentPaid"), cls: "is-paid" };
-    }
     if (inv.status === "draft") {
       return { text: "—", cls: "is-muted" };
+    }
+    if (inv.status === "paid" || open <= 0) {
+      return { text: t("skaldPaymentPaid"), cls: "is-paid" };
     }
     const paid = parseMoney(inv.paid_amount);
     if (paid > 0) {
@@ -266,6 +343,82 @@
       };
     }
     return { text: t("skaldPaymentOpen", { amount: fmtMoneyDE(open, currency) }), cls: "is-open" };
+  }
+
+  function invoiceIsOpen(inv) {
+    if (inv.status === "draft" || inv.status === "cancelled" || inv.status === "paid") return false;
+    return invoiceOpenAmount(inv) > 0;
+  }
+
+  function fmtISODate(iso) {
+    const m = String(iso || "").match(/^(\d{4})-(\d{2})-(\d{2})/);
+    return m ? `${m[3]}.${m[2]}.${m[1]}` : "—";
+  }
+
+  function invoiceDaysFromDue(inv) {
+    const dueDate = invoiceDueDate(inv);
+    if (!dueDate) return null;
+    const due = new Date(`${dueDate}T00:00:00`);
+    if (Number.isNaN(due.getTime())) return null;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    return Math.round((today.getTime() - due.getTime()) / 86400000);
+  }
+
+  function invoiceDueMeta(inv) {
+    const dueDate = invoiceDueDate(inv);
+    if (!dueDate || inv.status === "draft") {
+      return { date: dueDate ? fmtISODate(dueDate) : "—", extra: "", cls: "is-muted" };
+    }
+    const date = fmtISODate(dueDate);
+    if (inv.status === "paid" || inv.status === "cancelled" || invoiceOpenAmount(inv) <= 0) {
+      return { date, extra: "", cls: "is-muted" };
+    }
+    const days = invoiceDaysFromDue(inv);
+    if (days == null) return { date, extra: "", cls: "" };
+    if (days > 0) {
+      return {
+        date,
+        extra: days === 1 ? t("skaldOverdueDaysOne") : t("skaldOverdueDays", { n: days }),
+        cls: "is-overdue",
+      };
+    }
+    if (days === 0) return { date, extra: t("skaldDueToday"), cls: "is-due-today" };
+    const left = Math.abs(days);
+    return {
+      date,
+      extra: left === 1 ? t("skaldDueInDaysOne") : t("skaldDueInDays", { n: left }),
+      cls: "is-open",
+    };
+  }
+
+  function sortInvoicesForWorklist(invoices, filter) {
+    const list = invoices.slice();
+    if (filter !== "open" && filter !== "overdue") return list;
+    list.sort((a, b) => {
+      const da = invoiceDueDate(a) || "9999-99-99";
+      const db = invoiceDueDate(b) || "9999-99-99";
+      if (da !== db) return da.localeCompare(db);
+      return String(a.number || "").localeCompare(String(b.number || ""), undefined, { numeric: true });
+    });
+    return list;
+  }
+
+  function invoiceMatchesListFilter(inv, filter) {
+    switch (filter) {
+      case "draft":
+        return inv.status === "draft";
+      case "open":
+        return invoiceIsOpen(inv);
+      case "overdue":
+        return invoiceIsOverdue(inv);
+      case "paid":
+        return inv.status === "paid" || (inv.status !== "draft" && inv.status !== "cancelled" && invoiceOpenAmount(inv) <= 0);
+      case "cancelled":
+        return inv.status === "cancelled";
+      default:
+        return true;
+    }
   }
 
   function invoiceStatusIconsHTML(inv) {
@@ -299,21 +452,60 @@
     const projectsList = projects || [];
     const custName = (id) => customersCache.find((x) => x.id === id)?.name || id;
     const projName = (id) => projectsList.find((x) => x.id === id)?.name || "";
+    const overdueInvoices = invoices.filter(invoiceIsOverdue);
+    const overdueOpen = overdueInvoices.reduce((sum, inv) => sum + invoiceOpenAmount(inv), 0);
+    const overdueCurrency = overdueInvoices[0]?.currency || "EUR";
+    const filterBtn = (value, label) =>
+      `<button type="button" class="skald-filter-btn${invoiceListFilter === value ? " is-active" : ""}" data-inv-filter="${value}" aria-pressed="${invoiceListFilter === value ? "true" : "false"}">${esc(label)}</button>`;
+    const overdueLabel =
+      overdueInvoices.length > 0 ? `${t("skaldOverdue")} (${overdueInvoices.length})` : t("skaldOverdue");
     const head = `
-      <div class="skald-toolbar">
+      <div class="skald-toolbar skald-inv-toolbar">
         <button type="button" class="btn btn-primary" id="skaldNewInvoice">${esc(t("skaldNewInvoice"))}</button>
+        <div class="skald-filter-btns" role="group" aria-label="${esc(t("skaldInvFilterLabel"))}">
+          ${filterBtn("all", t("skaldFilterAll"))}
+          ${filterBtn("draft", t("skaldStatus_draft"))}
+          ${filterBtn("open", t("skaldFilterOpen"))}
+          ${filterBtn("overdue", overdueLabel)}
+          ${filterBtn("paid", t("skaldStatus_paid"))}
+          ${filterBtn("cancelled", t("skaldStatus_cancelled"))}
+        </div>
       </div>`;
+    const overdueBanner =
+      overdueInvoices.length && invoiceListFilter !== "overdue"
+        ? `<div class="skald-inv-overdue-bar" role="status">
+            <span>${esc(
+              overdueInvoices.length === 1
+                ? t("skaldOverdueBannerOne", {
+                    amount: fmtMoneyDE(overdueOpen, overdueCurrency),
+                  })
+                : t("skaldOverdueBanner", {
+                    n: overdueInvoices.length,
+                    amount: fmtMoneyDE(overdueOpen, overdueCurrency),
+                  })
+            )}</span>
+            <button type="button" class="btn" data-inv-filter="overdue">${esc(t("skaldOverdueShow"))}</button>
+          </div>`
+        : "";
     if (!invoices.length) {
       list.innerHTML = head + `<p class="empty">${esc(t("skaldEmptyInvoices"))}</p>`;
     } else {
-      const rows = invoices
-        .map((inv) => {
-          const number = inv.number || t("skaldDraft");
-          const project = inv.project_id ? projName(inv.project_id) : "";
-          const gross = fmtMoneyDE(inv.totals?.gross || 0, inv.currency || "EUR");
-          const pay = invoicePaymentMeta(inv);
-          const isDraft = inv.status === "draft";
-          return `<article class="skald-inv-row" data-skald-invoice="${esc(inv.id)}" tabindex="0" role="button">
+      const visible = sortInvoicesForWorklist(
+        invoices.filter((inv) => invoiceMatchesListFilter(inv, invoiceListFilter)),
+        invoiceListFilter
+      );
+      if (!visible.length) {
+        list.innerHTML = head + overdueBanner + `<p class="empty">${esc(t("skaldEmptyInvoicesFilter"))}</p>`;
+      } else {
+        const rows = visible
+          .map((inv) => {
+            const number = inv.number || t("skaldDraft");
+            const project = inv.project_id ? projName(inv.project_id) : "";
+            const gross = fmtMoneyDE(inv.totals?.gross || 0, inv.currency || "EUR");
+            const pay = invoicePaymentMeta(inv);
+            const due = invoiceDueMeta(inv);
+            const isDraft = inv.status === "draft";
+            return `<article class="skald-inv-row${invoiceIsOverdue(inv) ? " is-overdue" : ""}" data-skald-invoice="${esc(inv.id)}" tabindex="0" role="button">
             <div class="skald-inv-num">${esc(number)}</div>
             <div class="skald-inv-party">
               <span class="skald-inv-customer">${esc(custName(inv.customer_id))}</span>
@@ -323,30 +515,43 @@
             <div class="skald-inv-pay ${pay.cls}">
               <span>${esc(pay.text)}</span>
             </div>
+            <div class="skald-inv-due ${due.cls}">
+              <span>${esc(due.date)}</span>
+              ${due.extra ? `<span class="skald-inv-due-extra">${esc(due.extra)}</span>` : ""}
+            </div>
             ${invoiceStatusIconsHTML(inv)}
             <div class="skald-row-actions skald-inv-actions">
               ${rowOpenBtn(inv.id, isDraft)}
             </div>
           </article>`;
-        })
-        .join("");
-      list.innerHTML =
-        head +
-        `<div class="skald-inv-table">
+          })
+          .join("");
+        list.innerHTML =
+          head +
+          overdueBanner +
+          `<div class="skald-inv-table">
           <div class="skald-inv-head" aria-hidden="true">
             <span>${esc(t("skaldColNumber"))}</span>
             <span>${esc(t("skaldColCustomer"))}</span>
             <span>${esc(t("skaldColAmount"))}</span>
             <span>${esc(t("skaldColPayment"))}</span>
+            <span>${esc(t("skaldColDue"))}</span>
             <span>${esc(t("skaldColStatus"))}</span>
             <span></span>
           </div>
           ${rows}
         </div>`;
+      }
     }
     document.getElementById("skaldNewInvoice")?.addEventListener("click", () =>
       startNewInvoice(customersCache, projectsList)
     );
+    list.querySelectorAll("[data-inv-filter]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        invoiceListFilter = btn.dataset.invFilter || "all";
+        load();
+      });
+    });
     const openInv = (id) => {
       if (id) openInvoice(id);
     };
@@ -553,9 +758,17 @@
               }
               <label class="skald-field"><span>${esc(t("skaldSubject"))}</span>
                 <input id="skaldSubject" ${readonly ? "disabled" : ""} value="${esc(inv.subject || "")}" /></label>
+              ${paymentTermsFieldHTML("skaldTerms", invoiceTermsDays(inv, projectsList, readonly), {
+                disabled: readonly,
+                hint: t("skaldPaymentDaysInvoiceHint"),
+              })}
               <div class="skald-grid skald-grid-4">
                 <label class="skald-field"><span>${esc(t("skaldIssueDate"))}</span><input id="skaldIssue" type="date" ${readonly ? "disabled" : ""} value="${esc(inv.issue_date || "")}" /></label>
-                <label class="skald-field"><span>${esc(t("skaldDueDate"))}</span><input id="skaldDue" type="date" ${readonly ? "disabled" : ""} value="${esc(inv.due_date || "")}" /></label>
+                <label class="skald-field"><span>${esc(t("skaldDueDate"))}</span><input id="skaldDue" type="date" ${readonly ? "disabled" : ""} value="${esc(
+                  inv.due_date ||
+                    (readonly ? inv.issue_date : addDaysISO(inv.issue_date, invoiceTermsDays(inv, projectsList, readonly))) ||
+                    ""
+                )}" /></label>
                 <label class="skald-field"><span>${esc(t("skaldPeriodStart"))}</span><input id="skaldPeriodStart" type="date" ${readonly ? "disabled" : ""} value="${esc(inv.period_start || "")}" /></label>
                 <label class="skald-field"><span>${esc(t("skaldPeriodEnd"))}</span><input id="skaldPeriodEnd" type="date" ${readonly ? "disabled" : ""} value="${esc(inv.period_end || "")}" /></label>
               </div>
@@ -636,6 +849,7 @@
       subject: document.getElementById("skaldSubject")?.value || "",
       issue_date: document.getElementById("skaldIssue")?.value || "",
       due_date: document.getElementById("skaldDue")?.value || "",
+      payment_terms_days: Number(document.getElementById("skaldTerms")?.value || 0),
       period_start: document.getElementById("skaldPeriodStart")?.value || "",
       period_end: document.getElementById("skaldPeriodEnd")?.value || "",
       delivery_date: document.getElementById("skaldPeriodEnd")?.value || inv.delivery_date || "",
@@ -644,6 +858,34 @@
       lines: collectLines(),
       time_details: inv.time_details || [],
     });
+
+    const syncDueFromTerms = () => {
+      const issue = document.getElementById("skaldIssue")?.value || "";
+      const days = Number(document.getElementById("skaldTerms")?.value || 0);
+      const due = document.getElementById("skaldDue");
+      if (due && issue && days >= 0 && document.getElementById("skaldTerms")?.value !== "") {
+        due.value = addDaysISO(issue, days);
+      }
+    };
+    const syncTermsFromDue = () => {
+      const issue = document.getElementById("skaldIssue")?.value || "";
+      const due = document.getElementById("skaldDue")?.value || "";
+      const terms = document.getElementById("skaldTerms");
+      if (terms && issue && due) terms.value = String(daysBetweenISO(issue, due));
+    };
+    const applyInheritedTerms = () => {
+      const terms = document.getElementById("skaldTerms");
+      if (!terms || readonly) return;
+      const pid = document.getElementById("skaldInvProject")?.value || "";
+      const cid = document.getElementById("skaldInvCustomer")?.value || inv.customer_id;
+      terms.value = String(resolvePaymentTermsDays(cid, pid, projectsList));
+      syncDueFromTerms();
+    };
+    bindPaymentTermsChips(ed);
+    document.getElementById("skaldTerms")?.addEventListener("input", syncDueFromTerms);
+    document.getElementById("skaldIssue")?.addEventListener("change", syncDueFromTerms);
+    document.getElementById("skaldDue")?.addEventListener("change", syncTermsFromDue);
+    if (!readonly) syncDueFromTerms();
 
     document.getElementById("skaldInvProject")?.addEventListener("change", (e) => {
       const p = projectsList.find((x) => x.id === e.target.value);
@@ -654,7 +896,9 @@
       } else if (cust && !readonly) {
         cust.disabled = false;
       }
+      applyInheritedTerms();
     });
+    document.getElementById("skaldInvCustomer")?.addEventListener("change", () => applyInheritedTerms());
 
     function bindLineDeletes() {
       document.querySelectorAll(".skald-l-del").forEach((btn) => {
@@ -1034,6 +1278,11 @@
           <label class="skald-field"><span>${esc(t("skaldPeriodEnd"))}</span>
             <input id="sp_end" type="date" value="${esc(p.end_date || "")}" /></label>
         </div>
+        ${paymentTermsFieldHTML("sp_payment_terms_days", p.payment_terms_days, {
+          optional: true,
+          placeholder: t("skaldPaymentDaysInherit"),
+          hint: t("skaldPaymentDaysProjectHint"),
+        })}
         <label class="skald-field"><span>${esc(t("skaldNote"))}</span>
           <textarea id="sp_notes" rows="2">${esc(p.notes || "")}</textarea></label>
         ${id && existing ? budgetBarHTML(existing) : ""}
@@ -1045,6 +1294,7 @@
       </div>`;
     drawerRoot.classList.add("is-open");
     drawerRoot.setAttribute("aria-hidden", "false");
+    bindPaymentTermsChips(document.getElementById("drawerBody"));
     document.getElementById("sp_save").onclick = async () => {
       const article_ids = [...document.querySelectorAll("#sp_articles input:checked")].map((el) => el.value);
       try {
@@ -1059,6 +1309,7 @@
             budget_unit: sp_budget_unit.value,
             start_date: sp_start.value,
             end_date: sp_end.value,
+            payment_terms_days: Number(document.getElementById("sp_payment_terms_days")?.value || 0),
             notes: sp_notes.value,
           }),
         });
@@ -1189,7 +1440,7 @@
           phone: "",
           website: "",
           vat_id: "",
-          payment_terms_days: 14,
+          payment_terms_days: 0,
         };
     const drawerRoot = document.getElementById("drawerRoot");
     document.getElementById("drawerTitle").textContent = id ? c.name : t("skaldNewCustomer");
@@ -1207,8 +1458,11 @@
           <input id="sc_${k}" value="${esc(c[k] || "")}" /></label>`
           )
           .join("")}
-        <label class="skald-field"><span>${esc(t("skaldPaymentDays"))}</span>
-          <input id="sc_payment_terms_days" type="number" value="${esc(c.payment_terms_days || 14)}" /></label>
+        ${paymentTermsFieldHTML("sc_payment_terms_days", c.payment_terms_days, {
+          optional: true,
+          placeholder: t("skaldPaymentDaysDefault"),
+          hint: t("skaldPaymentDaysCustomerHint"),
+        })}
         <label class="skald-field"><span>${esc(t("skaldNotes"))}</span>
           <textarea id="sc_notes" rows="2">${esc(c.notes || "")}</textarea></label>
         <div class="drawer-actions">
@@ -1219,10 +1473,11 @@
       </div>`;
     drawerRoot.classList.add("is-open");
     drawerRoot.setAttribute("aria-hidden", "false");
+    bindPaymentTermsChips(document.getElementById("drawerBody"));
     document.getElementById("sc_save").onclick = async () => {
       const body = {
         id: id || "",
-        payment_terms_days: Number(sc_payment_terms_days.value || 0),
+        payment_terms_days: Number(document.getElementById("sc_payment_terms_days")?.value || 0),
         notes: document.getElementById("sc_notes")?.value || "",
       };
       for (const k of custFields) {

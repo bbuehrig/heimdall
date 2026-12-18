@@ -261,7 +261,7 @@ body {
 .skald-inv-head,
 .skald-inv-row {
   display: grid;
-  grid-template-columns: 8.5rem minmax(10rem, 1.4fr) 8.5rem minmax(7.5rem, 1fr) 4.75rem 2.5rem;
+  grid-template-columns: 7.4rem minmax(8rem, 1.3fr) 7.2rem minmax(8.4rem, 1fr) minmax(8.2rem, 0.9fr) 5.6rem 2.5rem;
   gap: 0.65rem 1rem;
   align-items: center;
   padding: 0.7rem 0.35rem;
@@ -334,6 +334,45 @@ body {
 }
 .skald-inv-pay.is-muted {
   color: var(--muted, #777);
+}
+.skald-inv-due {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+.skald-inv-due-extra {
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+.skald-inv-due.is-muted {
+  color: var(--muted, #777);
+}
+.skald-inv-due.is-overdue,
+.skald-inv-row.is-overdue .skald-inv-due {
+  color: #8a1f1f;
+  font-weight: 650;
+}
+.skald-inv-due.is-due-today {
+  color: #8a4b12;
+  font-weight: 650;
+}
+.skald-inv-overdue-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.55rem 0.85rem;
+  margin: 0 0 0.75rem;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid color-mix(in srgb, #b33 28%, transparent);
+  border-radius: 0.65rem;
+  background: color-mix(in srgb, #b33 8%, transparent);
+  color: #8a1f1f;
+  font-size: 0.9rem;
+  font-weight: 600;
 }
 .skald-inv-status {
   display: flex;
@@ -413,13 +452,14 @@ body {
     grid-template-areas:
       "num status actions"
       "party party party"
-      "gross pay pay";
+      "gross pay due";
     gap: 0.35rem 0.75rem;
   }
   .skald-inv-num { grid-area: num; }
   .skald-inv-party { grid-area: party; }
   .skald-inv-gross { grid-area: gross; text-align: left; }
   .skald-inv-pay { grid-area: pay; justify-content: flex-end; }
+  .skald-inv-due { grid-area: due; align-items: flex-end; }
   .skald-inv-status { grid-area: status; align-items: flex-end; }
   .skald-inv-actions { grid-area: actions; }
 }
@@ -733,6 +773,10 @@ body {
   align-items: flex-end;
   gap: 0.65rem;
   margin: 0 0 0.85rem;
+}
+.skald-inv-toolbar {
+  align-items: center;
+  justify-content: space-between;
 }
 
 .skald-toolbar-wrap .skald-field {
@@ -1173,6 +1217,36 @@ body.skald-editing {
 }
 .skald-grid-4 {
   grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.skald-terms {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+.skald-terms input[type="number"] {
+  width: 5.5rem;
+}
+.skald-terms-chip {
+  min-width: 2.2rem;
+  padding: 0.28rem 0.5rem;
+  border: 1px solid color-mix(in srgb, var(--border, #ccc) 80%, transparent);
+  border-radius: 999px;
+  background: var(--surface, #fff);
+  color: inherit;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+.skald-terms-chip.is-active,
+.skald-terms-chip:hover:not(:disabled) {
+  border-color: var(--accent, #3a6ea5);
+  background: color-mix(in srgb, var(--accent, #3a6ea5) 12%, transparent);
+}
+.skald-terms-chip:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 
 .skald-lines-table {

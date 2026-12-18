@@ -131,9 +131,9 @@ Artikel/DL
 
 | Baustein | Rolle |
 |----------|--------|
-| **Kunde** | Rechnungsempfänger (Adresse, USt-IdNr., Zahlungsziel) |
+| **Kunde** | Rechnungsempfänger (Adresse, USt-IdNr., optionales Zahlungsziel) |
 | **Artikel/DL** | Vorlagen für Positionen: Produkt oder Dienstleistung mit SKU, Preis, Steuersatz |
-| **Projekt** | Arbeitspaket an einem Kunden; erlaubte Leistungen; optional Budget |
+| **Projekt** | Arbeitspaket an einem Kunden; erlaubte Leistungen; optional Budget und Zahlungsziel |
 | **Aufgabe / Zeit** | Tätigkeit am Projekt; Timer; **Fertig** → Zeiteintrag (15-Minuten-Rundung) |
 | **Rechnung** | Dokument an den Kunden; nach Freigabe unveränderlich (PDF/A + XML) |
 
@@ -180,11 +180,15 @@ Listen (Rechnungen, Kunden, Projekte, Artikel, Zeiten) nutzen **einheitliche Ico
 
 **Löschen** gibt es in den Listen nicht — nur in der jeweiligen Bearbeitungs-Maske (roter Löschen-Button).
 
+Die Rechnungsliste lässt sich filtern: **Alle · Entwurf · Offen · überfällig · bezahlt · storniert**. Die Spalte **Fällig** zeigt Datum und Resttage bzw. Überfälligkeit. Überfällig wird beim Öffnen der Liste berechnet: freigegebene oder versendete Rechnungen mit offenem Betrag, deren **Fällig** vor dem heutigen Tag liegt. Entwürfe, bezahlte und stornierte Rechnungen zählen nicht. Fehlt bei einer älteren freigegebenen Rechnung das Fälligkeitsdatum, gilt das Rechnungsdatum (wie im PDF). Gibt es überfällige Rechnungen, erscheint eine Arbeitsleiste mit Anzahl und offenem Betrag; Filter Offen/überfällig sortieren nach Fälligkeitsdatum.
+
+**Fällig** ergibt sich aus **Zahlungsziel** (Tage): Rechnungsdatum plus Zahlungsziel. Üblich sind 7, 14 oder 30 Tage, jede andere Tageszahl ist möglich. Am Entwurf lässt sich das Zahlungsziel ändern. Optional steht es am Kunden oder am Projekt; das Projekt hat Vorrang. Fehlt beides, gelten **7 Tage**.
+
 ![Rechnungsliste](../images/08-skald-invoices.png)
 
 ### 4.4 Kunden, Artikel, Projekte
 
-Tab **Kunden** → **Neuer Kunde**. Pflicht: Name und sinnvolle Adresse/E-Mail für XRechnung.
+Tab **Kunden** → **Neuer Kunde**. Pflicht: Name und sinnvolle Adresse/E-Mail für XRechnung. Zahlungsziel ist optional (leer = 7 Tage).
 
 ![Kunden](../images/11-skald-customers.png)
 
@@ -192,7 +196,7 @@ Tab **Artikel/DL**: Dienstleistung (oft Stunde `HUR`) oder Produkt. Ohne SKU ver
 
 ![Artikel](../images/12-skald-articles.png)
 
-Tab **Projekte**: Name, Kunde, mindestens eine Leistung, optional Stundenbudget. Vom Projekt aus kannst du eine Rechnung starten.
+Tab **Projekte**: Name, Kunde, mindestens eine Leistung, optional Stundenbudget und Zahlungsziel. Vom Projekt aus kannst du eine Rechnung starten.
 
 ![Projekte](../images/10-skald-projects.png)
 
@@ -215,8 +219,9 @@ Tab **Zeiten**.
 1. Tab **Rechnungen** → **Neue Rechnung**.
 2. Kunde (oder über Projekt vorgeben), optional Projekt.
 3. Positionen hinzufügen (gern aus Artikel/DL).
-4. Speichern, Vorschau prüfen.
-5. **Freigeben** — PDF/A ZUGFeRD + XRechnung-XML im Ausgabeordner.
+4. **Zahlungsziel** prüfen oder ändern — daraus ergibt sich **Fällig**.
+5. Speichern, Vorschau prüfen.
+6. **Freigeben** — PDF/A ZUGFeRD + XRechnung-XML im Ausgabeordner.
 
 **Variante B — aus Zeiten:** offene Einträge wählen → in Rechnung überführen → freigeben.
 

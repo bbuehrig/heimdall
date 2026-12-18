@@ -127,8 +127,10 @@ with sync_playwright() as p:
     # Invoice editor (draft)
     page.locator('#skaldChrome [data-skald-panel="invoices"]').click()
     page.wait_for_timeout(800)
+    draft_row = page.locator(".skald-inv-row", has_text="Entwurf")
+    target = draft_row.first if draft_row.count() > 0 else page.locator(".skald-inv-row").first
     if page.locator(".skald-inv-row").count() > 0:
-        page.locator(".skald-inv-row").first.click()
+        target.click()
         page.wait_for_selector("#skaldEditor:not([hidden])", timeout=20000)
         page.wait_for_timeout(1500)
         shot(page, "13-skald-invoice-editor.png", 800)
