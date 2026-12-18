@@ -154,7 +154,35 @@ Draft  →  Approve  →  (optional paid / partial payment)
 | Paid | Via “Record payment” (partial amounts allowed) |
 | Cancelled | Via credit note |
 
-### 4.3 Customers, items, projects
+### 4.3 Icons in lists — overview
+
+Lists (invoices, customers, projects, items, time) use **the same icon buttons**. Hover for the full label; the status column also shows a short text.
+
+**Status (invoice list, Status column)**
+
+| Icon / short label | Meaning |
+|--------------------|---------|
+| Dashed circle · **Draft** | Draft — still editable |
+| Document with check · **OK** | Approved |
+| Paper plane · **Sent** | Sent |
+| Circle with check · **Paid** | Paid |
+| Circle with X · **Void** | Cancelled / credit note |
+| Warning triangle · **Due** | Overdue (below status when past due date) |
+
+**Actions (right column in lists)**
+
+| Icon | Meaning |
+|------|---------|
+| Pencil | **Edit** (draft / master data / time entry) |
+| Arrow out of box | **Open** (approved invoice) |
+| Invoice sheet | **Create invoice** (from project) |
+| Play / Pause / Check | Timer: **Start** / **Stop** / **Done** (tasks) |
+
+**Delete** is not in the lists — only in the edit screen (red Delete button).
+
+![Invoice list](../images/08-skald-invoices.png)
+
+### 4.4 Customers, items, projects
 
 Tab **Customers** → **New customer**. Required: name and a sensible address/email for XRechnung.
 
@@ -168,19 +196,19 @@ Tab **Projects**: name, customer, at least one service, optional hour budget. Yo
 
 ![Projects](../images/10-skald-projects.png)
 
-### 4.4 Time tracking
+### 4.5 Time tracking
 
 Tab **Time**.
 
 1. **New task** — project, service, title.
-2. **Start** / **Stop** — timer in segments.
+2. **Start** / **Stop** — timer in segments (icon buttons).
 3. **Done** — time entry with 15-minute rounding and the service rate.
 
-**Time entries**: filter Open / Billed / All; grouped by customer. Select open entries → **Create invoice from selection**.
+**Time entries**: filter Open / Billed / All; grouped by customer. Select open entries → **Create invoice from selection**. Edit via pencil icon; delete only in the edit screen.
 
 ![Time](../images/09-skald-time.png)
 
-### 4.5 Create an invoice
+### 4.6 Create an invoice
 
 **Option A — manual**
 
@@ -192,13 +220,11 @@ Tab **Time**.
 
 **Option B — from time:** select open entries → create invoice → approve.
 
-**Option C — from project:** create invoice with customer/project prefilled.
-
-![Invoice list](../images/08-skald-invoices.png)
+**Option C — from project:** invoice-sheet icon on the project → customer/project prefilled.
 
 ![Invoice editor](../images/13-skald-invoice-editor.png)
 
-### 4.6 After approve
+### 4.7 After approve
 
 | Action | Meaning |
 |--------|---------|

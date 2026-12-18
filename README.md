@@ -403,8 +403,8 @@ Workflow: `.github/workflows/ci.yml`
 
 ```bash
 # after updating CHANGELOG.md + internal/version/version.go
-git tag v0.3.0
-git push origin v0.3.0
+git tag v0.3.1
+git push origin v0.3.1
 ```
 
 ## Config

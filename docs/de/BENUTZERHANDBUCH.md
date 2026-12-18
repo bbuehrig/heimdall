@@ -154,7 +154,35 @@ Entwurf  →  Freigeben  →  (optional bezahlt / Teilzahlung)
 | Bezahlt | Über „Zahlung erfassen“ (auch Teilbeträge) |
 | Storniert | Über Gutschrift |
 
-### 4.3 Kunden, Artikel, Projekte
+### 4.3 Icons in Listen — Übersicht
+
+Listen (Rechnungen, Kunden, Projekte, Artikel, Zeiten) nutzen **einheitliche Icon-Buttons**. Tooltip zeigt die volle Bezeichnung; in der Status-Spalte steht zusätzlich ein Kurzlabel.
+
+**Status (Rechnungsliste, Spalte Status)**
+
+| Icon / Kurzlabel | Bedeutung |
+|------------------|-----------|
+| gestrichelter Kreis · **Entwurf** | Entwurf — noch editierbar |
+| Dokument mit Haken · **frei** | Freigegeben |
+| Papierflieger · **vers.** | Versendet |
+| Kreis mit Haken · **bezahlt** | Bezahlt |
+| Kreis mit Kreuz · **storno** | Storniert / Gutschrift |
+| Warndreieck · **fällig** | Überfällig (unter dem Status, wenn Fälligkeit überschritten) |
+
+**Aktionen (rechte Spalte in Listen)**
+
+| Icon | Bedeutung |
+|------|-----------|
+| Stift | **Bearbeiten** (Entwurf / Stammdaten / Zeiteintrag) |
+| Pfeil aus Kasten | **Öffnen** (freigegebene Rechnung) |
+| Rechnungsblatt | **Rechnung erstellen** (vom Projekt) |
+| Play / Pause / Haken | Timer: **Start** / **Stopp** / **Fertig** (Aufgaben) |
+
+**Löschen** gibt es in den Listen nicht — nur in der jeweiligen Bearbeitungs-Maske (roter Löschen-Button).
+
+![Rechnungsliste](../images/08-skald-invoices.png)
+
+### 4.4 Kunden, Artikel, Projekte
 
 Tab **Kunden** → **Neuer Kunde**. Pflicht: Name und sinnvolle Adresse/E-Mail für XRechnung.
 
@@ -168,19 +196,19 @@ Tab **Projekte**: Name, Kunde, mindestens eine Leistung, optional Stundenbudget.
 
 ![Projekte](../images/10-skald-projects.png)
 
-### 4.4 Zeiterfassung
+### 4.5 Zeiterfassung
 
 Tab **Zeiten**.
 
 1. **Neue Aufgabe** — Projekt, Dienstleistung, Titel.
-2. **Start** / **Pause** — Timer in Segmenten.
+2. **Start** / **Pause** — Timer in Segmenten (Icon-Buttons).
 3. **Fertig** — Zeiteintrag mit 15-Minuten-Rundung und Stundensatz der Leistung.
 
-**Zeiteinträge**: Filter Offen / Abgerechnet / Alle; nach Kunde gruppiert. Offene Einträge auswählen → **Auswahl in Rechnung überführen**.
+**Zeiteinträge**: Filter Offen / Abgerechnet / Alle; nach Kunde gruppiert. Offene Einträge auswählen → **Auswahl in Rechnung überführen**. Bearbeiten per Stift-Icon; Löschen nur in der Maske.
 
 ![Zeiten](../images/09-skald-time.png)
 
-### 4.5 Rechnung erstellen
+### 4.6 Rechnung erstellen
 
 **Variante A — manuell**
 
@@ -192,13 +220,11 @@ Tab **Zeiten**.
 
 **Variante B — aus Zeiten:** offene Einträge wählen → in Rechnung überführen → freigeben.
 
-**Variante C — vom Projekt:** Rechnung erstellen mit vorbelegtem Kunden/Projekt.
-
-![Rechnungsliste](../images/08-skald-invoices.png)
+**Variante C — vom Projekt:** Rechnungsblatt-Icon am Projekt → Kunde/Projekt vorbelegt.
 
 ![Rechnungseditor](../images/13-skald-invoice-editor.png)
 
-### 4.6 Nach der Freigabe
+### 4.7 Nach der Freigabe
 
 | Aktion | Bedeutung |
 |--------|-----------|

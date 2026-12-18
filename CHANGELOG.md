@@ -4,6 +4,20 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versioning follows [Semantic Versioning](https://semver.org/).
 Current version: see `internal/version/version.go`.
 
+### 0.3.1 – SKALD list icons and handbook legend
+
+- **SKALD UI**
+  - Invoice list: compact status icons (draft / approved / sent / paid /
+    cancelled + overdue) with short labels; open/edit as icon actions;
+    delete only in the editor.
+  - Shared row icon actions across lists (customers, projects, articles, time):
+    edit / open / invoice-from-project; timer controls unchanged as icons;
+    delete stays in edit drawers (`btn-danger`).
+  - Primary “New …” toolbar buttons aligned across SKALD tabs.
+- **Documentation**
+  - EN/DE handbooks: icon legend for list status and actions under Invoices.
+  - Screenshots refreshed for the new list chrome (`01`–`14`).
+
 ### 0.3.0 – SKALD outbound invoicing
 
 - **HUGINN**
