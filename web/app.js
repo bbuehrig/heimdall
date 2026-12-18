@@ -400,11 +400,12 @@ async function openSettings() {
   drawerBody.innerHTML = `<p class="empty">${escapeHtml(t("loading"))}</p>`;
   openDrawer({ settings: true });
   try {
-    const [s, seller, series, skaldSettings] = await Promise.all([
+    const [s, seller, series, skaldSettings, smtpSettings] = await Promise.all([
       fetchJSON("/api/settings/archive"),
       fetchJSON("/api/skald/seller").catch(() => null),
       fetchJSON("/api/skald/series").catch(() => null),
       fetchJSON("/api/skald/settings").catch(() => null),
+      fetchJSON("/api/settings/smtp").catch(() => null),
     ]);
     const existingRules = Array.isArray(s.archive_rules) ? s.archive_rules : [];
     const sv = seller || {};
@@ -427,6 +428,9 @@ async function openSettings() {
     const layoutTextFields = ["intro_text", "payment_text", "footer_note"];
     const taxRates = Array.isArray(sv.tax_rates) && sv.tax_rates.length ? sv.tax_rates : ["0", "7", "19"];
     const outputDir = (skaldSettings && skaldSettings.output_dir) || "Ausgangsrechnungen";
+    const smtp = smtpSettings || {};
+    const smtpPort = smtp.port || 587;
+    const smtpPasswordPlaceholder = smtp.password_set ? t("smtpPasswordKeep") : "";
     drawerBody.innerHTML = `
       <section class="settings-panel">
         <label class="settings-field settings-locale">
@@ -435,7 +439,31 @@ async function openSettings() {
         </label>
         <div class="settings-tabs folder-mode-nav" role="tablist">
           <button type="button" class="nav-btn is-active" data-settings-tab="archive" aria-pressed="true">${escapeHtml(t("settingsArchiveHeading"))}</button>
+          <button type="button" class="nav-btn" data-settings-tab="mail" aria-pressed="false">${escapeHtml(t("settingsMailHeading"))}</button>
           <button type="button" class="nav-btn" data-settings-tab="skald" aria-pressed="false">${escapeHtml(t("settingsSkaldHeading"))}</button>
+        </div>
+        <div id="settingsTabMail" hidden>
+          <p class="meta">${escapeHtml(t("settingsMailIntro"))}</p>
+          <h4>${escapeHtml(t("smtpHeading"))}</h4>
+          <p class="meta">${escapeHtml(t("smtpSettingsHint"))}</p>
+          <div class="settings-skald-grid">
+            <label class="settings-field"><span>${escapeHtml(t("smtpHost"))}</span>
+              <input id="set_smtp_host" value="${escapeHtml(smtp.host || "")}" autocomplete="off" /></label>
+            <label class="settings-field"><span>${escapeHtml(t("smtpPort"))}</span>
+              <input id="set_smtp_port" type="number" min="1" max="65535" value="${escapeHtml(String(smtpPort))}" /></label>
+            <label class="settings-field"><span>${escapeHtml(t("smtpUser"))}</span>
+              <input id="set_smtp_user" value="${escapeHtml(smtp.user || "")}" autocomplete="username" /></label>
+            <label class="settings-field"><span>${escapeHtml(t("smtpPassword"))}</span>
+              <input id="set_smtp_password" type="password" value="" placeholder="${escapeHtml(smtpPasswordPlaceholder)}" autocomplete="new-password" /></label>
+            <label class="settings-field"><span>${escapeHtml(t("smtpFromName"))}</span>
+              <input id="set_smtp_from_name" value="${escapeHtml(smtp.from_name || "")}" autocomplete="organization" /></label>
+            <label class="settings-field"><span>${escapeHtml(t("smtpFrom"))}</span>
+              <input id="set_smtp_from" type="email" value="${escapeHtml(smtp.from || "")}" autocomplete="email" /></label>
+          </div>
+          <div class="drawer-actions settings-actions">
+            <button type="button" class="btn" id="settingsSaveMailBtn">${escapeHtml(t("settingsSave"))}</button>
+            <span class="archive-rules-status" id="settingsMailSaveStatus"></span>
+          </div>
         </div>
         <div id="settingsTabArchive">
           <p class="meta">${escapeHtml(t("settingsArchiveIntro"))}</p>
@@ -641,8 +669,10 @@ function bindSettingsForm(series, existingRules) {
         b.setAttribute("aria-pressed", on ? "true" : "false");
       });
       const arch = document.getElementById("settingsTabArchive");
+      const mail = document.getElementById("settingsTabMail");
       const sk = document.getElementById("settingsTabSkald");
       if (arch) arch.hidden = tab !== "archive";
+      if (mail) mail.hidden = tab !== "mail";
       if (sk) sk.hidden = tab !== "skald";
     });
   });
@@ -753,6 +783,37 @@ function bindSettingsForm(series, existingRules) {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ output_dir: outputDir || "Ausgangsrechnungen" }),
+      });
+      if (status) status.textContent = t("settingsSaved");
+    } catch (err) {
+      if (status) status.textContent = err.message || String(err);
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = t("settingsSave");
+      }
+    }
+  });
+  document.getElementById("settingsSaveMailBtn")?.addEventListener("click", async () => {
+    const btn = document.getElementById("settingsSaveMailBtn");
+    const status = document.getElementById("settingsMailSaveStatus");
+    const smtpPort = Number(document.getElementById("set_smtp_port")?.value || 587);
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = t("settingsSaving");
+    }
+    try {
+      await fetchJSON("/api/settings/smtp", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          host: (document.getElementById("set_smtp_host")?.value || "").trim(),
+          port: smtpPort > 0 ? smtpPort : 587,
+          user: (document.getElementById("set_smtp_user")?.value || "").trim(),
+          password: document.getElementById("set_smtp_password")?.value || "",
+          from: (document.getElementById("set_smtp_from")?.value || "").trim(),
+          from_name: (document.getElementById("set_smtp_from_name")?.value || "").trim(),
+        }),
       });
       if (status) status.textContent = t("settingsSaved");
     } catch (err) {

@@ -550,16 +550,64 @@ func Mount(r chi.Router, svc *Service) {
 		}
 		writeJSON(w, http.StatusOK, out)
 	})
-	r.Post("/invoices/{id}/send", func(w http.ResponseWriter, req *http.Request) {
+	r.Post("/invoices/{id}/dunning", func(w http.ResponseWriter, req *http.Request) {
 		var body struct {
-			To string `json:"to"`
+			Stage string `json:"stage"`
 		}
 		_ = json.NewDecoder(req.Body).Decode(&body)
-		if err := svc.SendEmail(chi.URLParam(req, "id"), body.To); err != nil {
+		out, err := svc.CreateDunning(chi.URLParam(req, "id"), body.Stage)
+		if err != nil {
 			writeErr(w, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"sent": true})
+		writeJSON(w, http.StatusOK, out)
+	})
+	r.Get("/invoices/{id}/dunning/{stage}/download", func(w http.ResponseWriter, req *http.Request) {
+		path, err := svc.OpenDunningPDF(chi.URLParam(req, "id"), chi.URLParam(req, "stage"))
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		f, err := os.Open(path)
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		defer f.Close()
+		w.Header().Set("Content-Type", "application/pdf")
+		w.Header().Set("Content-Disposition", "attachment; filename="+strconv.Quote(filepath.Base(path)))
+		_, _ = io.Copy(w, f)
+	})
+	r.Post("/invoices/{id}/dunning/{stage}/reveal", func(w http.ResponseWriter, req *http.Request) {
+		path, err := svc.RevealDunningPDF(chi.URLParam(req, "id"), chi.URLParam(req, "stage"))
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"path": path})
+	})
+	r.Get("/invoices/{id}/mail", func(w http.ResponseWriter, req *http.Request) {
+		out, err := svc.ComposeInvoiceMail(chi.URLParam(req, "id"))
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, out)
+	})
+	r.Post("/invoices/{id}/send", func(w http.ResponseWriter, req *http.Request) {
+		var body MailSend
+		_ = json.NewDecoder(req.Body).Decode(&body)
+		id := chi.URLParam(req, "id")
+		if err := svc.SendEmail(id, body); err != nil {
+			writeErr(w, err)
+			return
+		}
+		out, err := svc.GetInvoice(id)
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, out)
 	})
 	r.Get("/invoices/{id}/download/{kind}", func(w http.ResponseWriter, req *http.Request) {
 		path, ct, err := svc.OpenArtifact(chi.URLParam(req, "id"), chi.URLParam(req, "kind"))

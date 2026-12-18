@@ -29,7 +29,7 @@ Header und linkes Menü bleiben fest; nur der Hauptbereich scrollt.
 | Typ-Filter | Über dem Suchfeld — setzen `type:invoice` usw. |
 | Suche | Dauerhaft; Scope „Überall“ oder aktueller Ordner |
 | Fortschritt | Analyse erledigt / gesamt (HUGINN) |
-| **Einstellungen** | Sprache, Archiv, Rechnungen |
+| **Einstellungen** | Sprache, Archiv, E-Mail, Rechnungen |
 | **Hilfe** | Dieses Handbuch (kontextbezogen) |
 
 ![Ordner — Inhalt](../images/02-folders.png)
@@ -180,7 +180,7 @@ Listen (Rechnungen, Kunden, Projekte, Artikel, Zeiten) nutzen **einheitliche Ico
 
 **Löschen** gibt es in den Listen nicht — nur in der jeweiligen Bearbeitungs-Maske (roter Löschen-Button).
 
-Die Rechnungsliste lässt sich filtern: **Alle · Entwurf · Offen · überfällig · bezahlt · storniert**. Die Spalte **Fällig** zeigt Datum und Resttage bzw. Überfälligkeit. Überfällig wird beim Öffnen der Liste berechnet: freigegebene oder versendete Rechnungen mit offenem Betrag, deren **Fällig** vor dem heutigen Tag liegt. Entwürfe, bezahlte und stornierte Rechnungen zählen nicht. Fehlt bei einer älteren freigegebenen Rechnung das Fälligkeitsdatum, gilt das Rechnungsdatum (wie im PDF). Gibt es überfällige Rechnungen, erscheint eine Arbeitsleiste mit Anzahl und offenem Betrag; Filter Offen/überfällig sortieren nach Fälligkeitsdatum.
+Die Rechnungsliste lässt sich filtern: **Alle · Entwurf · Offen · überfällig · bezahlt · storniert**. Die Spalte **Fällig** zeigt Datum und Resttage bzw. Überfälligkeit. Überfällig wird beim Öffnen der Liste berechnet: freigegebene oder versendete Rechnungen mit offenem Betrag, deren **Fällig** vor dem heutigen Tag liegt. Entwürfe, bezahlte und stornierte Rechnungen zählen nicht. Fehlt bei einer älteren freigegebenen Rechnung das Fälligkeitsdatum, gilt das Rechnungsdatum (wie im PDF). Gibt es überfällige Rechnungen, erscheint eine Arbeitsleiste mit Anzahl und offenem Betrag; Filter Offen/überfällig sortieren nach Fälligkeitsdatum. Nach einem Mahnschreiben steht die zuletzt erstellte Stufe unter dem Fälligkeitsdatum.
 
 **Fällig** ergibt sich aus **Zahlungsziel** (Tage): Rechnungsdatum plus Zahlungsziel. Üblich sind 7, 14 oder 30 Tage, jede andere Tageszahl ist möglich. Am Entwurf lässt sich das Zahlungsziel ändern. Optional steht es am Kunden oder am Projekt; das Projekt hat Vorrang. Fehlt beides, gelten **7 Tage**.
 
@@ -188,7 +188,7 @@ Die Rechnungsliste lässt sich filtern: **Alle · Entwurf · Offen · überfäll
 
 ### 4.4 Kunden, Artikel, Projekte
 
-Tab **Kunden** → **Neuer Kunde**. Pflicht: Name und sinnvolle Adresse/E-Mail für XRechnung. Zahlungsziel ist optional (leer = 7 Tage).
+Tab **Kunden** → **Neuer Kunde**. Pflicht: Name und sinnvolle Adresse/E-Mail für XRechnung. Zahlungsziel ist optional (leer = 7 Tage). Optional: Rechnungsempfänger, Betreff und Mailtext mit Variablen wie `{{invoice_number}}` und `{{period}}`.
 
 ![Kunden](../images/11-skald-customers.png)
 
@@ -220,8 +220,9 @@ Tab **Zeiten**.
 2. Kunde (oder über Projekt vorgeben), optional Projekt.
 3. Positionen hinzufügen (gern aus Artikel/DL).
 4. **Zahlungsziel** prüfen oder ändern — daraus ergibt sich **Fällig**.
-5. Speichern, Vorschau prüfen.
-6. **Freigeben** — PDF/A ZUGFeRD + XRechnung-XML im Ausgabeordner.
+5. Optional **Per E-Mail** setzen.
+6. Speichern, Vorschau prüfen.
+7. **Freigeben** — PDF/A ZUGFeRD + XRechnung-XML im Ausgabeordner. Ist **Per E-Mail** gesetzt, öffnet sich die Mail zur Prüfung.
 
 **Variante B — aus Zeiten:** offene Einträge wählen → in Rechnung überführen → freigeben.
 
@@ -231,11 +232,15 @@ Tab **Zeiten**.
 
 ### 4.7 Nach der Freigabe
 
+Die Aktionen stehen in Gruppen: **Dokument**, **Versand**, **Zahlung**, **Mahnwesen**, **Korrektur**. Die festgeschriebene PDF bleibt unter den Rechnungsdaten sichtbar; einen Button **PDF-Vorschau** gibt es nach der Freigabe nicht mehr. Bereits erstellte Mahnschreiben lädst du in der Liste **Mahnwesen** unter den Rechnungsdaten.
+
 | Aktion | Bedeutung |
 |--------|-----------|
 | Im Finder/Explorer zeigen | PDF am Speicherort |
 | PDF/A laden | Download |
+| Per E-Mail | Nur wenn am Entwurf gesetzt: Dialog mit Empfänger, Betreff, Text und Anhängen. Senden verschickt; Abbrechen verwirft. SMTP unter **Einstellungen → E-Mail**; sonst Download |
 | Zahlung erfassen | Betrag; Teilzahlung möglich |
+| Zahlungserinnerung / 1. Mahnung / 2. Mahnung | Nur bei überfälliger Rechnung mit offenem Betrag, in dieser Reihenfolge. Eigenes PDF im Ausgabeordner. Neue Frist: 7 Tage. Die Rechnungs-PDF bleibt unverändert. Nichts wird automatisch versendet. |
 | Gutschrift | Storno `{Nummer}-S` |
 
 Korrekturen nur über Gutschrift, nicht durch Editieren der freigegebenen Rechnung.
@@ -262,6 +267,7 @@ Das Suchfeld sitzt dauerhaft in der **Kopfzeile**; **Typ-Filter** liegen darübe
 |---------|--------|
 | Sprache | UI-Sprache (oben im Drawer) |
 | **Archiv** | Auto-Archiv, Intervall, Archiv-Ordner |
+| **E-Mail** | Globales SMTP (Host, Port, Benutzer, Passwort, Absender-Adresse, optionaler Absendername) |
 | **Rechnungen** | Absender, Layout, Nummern, Ordner & Import |
 
 Nummernkreise getrennt für Rechnungen, Artikel und Dienstleistungen.
@@ -282,6 +288,6 @@ go run ./cmd/heimdall -config config.yaml
 
 Docker: `docker compose up --build`.
 
-Wichtige Keys: `watch.paths`, `http.addr`, `huginn.*`, `muninn.archive_*`, `skald.enabled` / `output_dir`.
+Wichtige Keys: `watch.paths`, `http.addr`, `huginn.*`, `muninn.archive_*`, `smtp`, `skald.enabled` / `output_dir`.
 
 Für die Analyse typischerweise **Kronk** oder **Ollama**, optional Poppler/Tesseract. Daten und Versionen liegen unter `.heimdall/` neben deinen Dateien.

@@ -41,6 +41,16 @@ huginn:
   # Optional: LLM cleans Tesseract/vision OCR before classification (slower, better text)
   correct_ocr: false
 
+# Optional global SMTP. Settings → E-mail overrides these after save.
+# Leave host empty to disable sending.
+smtp:
+  host: ""
+  port: 587
+  user: ""
+  password: ""
+  from: ""
+  from_name: ""
+
 muninn:
   # Relative folder under the watch root for physically archived files.
   # Soft-flag always; files are moved here on archive (and back on unarchive).
@@ -62,7 +72,7 @@ skald:
   # Outbound invoicing (PDF/A ZUGFeRD + XRechnung XML under output_dir).
   enabled: true
   output_dir: Ausgangsrechnungen
-  # Optional SMTP — leave host empty to download/export only (manual send).
+  # Legacy SMTP fallback if top-level smtp is empty.
   smtp:
     host: ""
     port: 587

@@ -88,6 +88,8 @@ with sync_playwright() as p:
     # 07 Settings
     page.locator("#settingsBtn").click()
     page.wait_for_selector("#drawerRoot.is-open #localeSelect", timeout=20000)
+    page.locator('[data-settings-tab="mail"]').click()
+    page.wait_for_timeout(500)
     shot(page, "07-settings.png", 800)
     page.locator("#closeDrawer").click()
     page.wait_for_timeout(400)
@@ -131,7 +133,7 @@ with sync_playwright() as p:
     target = draft_row.first if draft_row.count() > 0 else page.locator(".skald-inv-row").first
     if page.locator(".skald-inv-row").count() > 0:
         target.click()
-        page.wait_for_selector("#skaldEditor:not([hidden])", timeout=20000)
+        page.wait_for_selector(".skald-editor-group", timeout=20000)
         page.wait_for_timeout(1500)
         shot(page, "13-skald-invoice-editor.png", 800)
         page.locator("#skaldEditorBack").click()

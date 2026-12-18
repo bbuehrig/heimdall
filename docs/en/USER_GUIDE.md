@@ -29,7 +29,7 @@ Header and left menu stay fixed; only the main pane scrolls.
 | Type filters | Above the search field — set `type:invoice` etc. |
 | Search | Always visible; scope Everywhere or current folder |
 | Progress | Analysis done / total (HUGINN) |
-| **Settings** | Language, Archive, Invoicing |
+| **Settings** | Language, Archive, E-mail, Invoicing |
 | **Help** | This handbook (contextual) |
 
 ![Folders — Contents](../images/02-folders.png)
@@ -180,7 +180,7 @@ Lists (invoices, customers, projects, items, time) use **the same icon buttons**
 
 **Delete** is not in the lists — only in the edit screen (red Delete button).
 
-The invoice list can be filtered: **All · Draft · Open · Overdue · Paid · Cancelled**. The **Due** column shows the date plus days remaining or overdue. Overdue is computed when the list opens: approved or sent invoices with an open amount whose **Due** date is before today. Drafts, paid, and cancelled invoices are not marked overdue. If an older approved invoice has no due date, the issue date is used (same as the PDF). If invoices are overdue, a work bar shows count and open amount; Open/Overdue sort by due date.
+The invoice list can be filtered: **All · Draft · Open · Overdue · Paid · Cancelled**. The **Due** column shows the date plus days remaining or overdue. Overdue is computed when the list opens: approved or sent invoices with an open amount whose **Due** date is before today. Drafts, paid, and cancelled invoices are not marked overdue. If an older approved invoice has no due date, the issue date is used (same as the PDF). If invoices are overdue, a work bar shows count and open amount; Open/Overdue sort by due date. After a dunning letter is issued, the last stage appears under the due date.
 
 **Due** comes from **payment terms** (days): invoice date plus payment terms. Typical values are 7, 14 or 30 days; any other day count is allowed. You can change the terms on a draft. They can also sit on the customer or project; the project wins. If neither is set, the default is **7 days**.
 
@@ -188,7 +188,7 @@ The invoice list can be filtered: **All · Draft · Open · Overdue · Paid · C
 
 ### 4.4 Customers, items, projects
 
-Tab **Customers** → **New customer**. Required: name and a sensible address/email for XRechnung. Payment terms are optional (empty = 7 days).
+Tab **Customers** → **New customer**. Required: name and a sensible address/email for XRechnung. Payment terms are optional (empty = 7 days). Optional: invoice recipient, subject, and mail text with variables such as `{{invoice_number}}` and `{{period}}`.
 
 ![Customers](../images/11-skald-customers.png)
 
@@ -220,8 +220,9 @@ Tab **Time**.
 2. Customer (or via project), optional project.
 3. Add lines (often from items).
 4. Check or change **payment terms** — they set the **Due** date.
-5. Save, check preview.
-6. **Approve** — PDF/A ZUGFeRD + XRechnung XML in the output folder.
+5. Optionally tick **Send by e-mail**.
+6. Save, check preview.
+7. **Approve** — PDF/A ZUGFeRD + XRechnung XML in the output folder. If **Send by e-mail** is set, the compose dialog opens for review.
 
 **Option B — from time:** select open entries → create invoice → approve.
 
@@ -231,11 +232,15 @@ Tab **Time**.
 
 ### 4.7 After approve
 
+Actions are grouped: **Document**, **Send**, **Payment**, **Dunning**, **Correction**. The frozen PDF stays visible under the invoice details; there is no **Preview PDF** button after approve. Download issued dunning letters from the **Dunning** list under the invoice details.
+
 | Action | Meaning |
 |--------|---------|
 | Reveal in Finder/Explorer | PDF on disk |
 | Download PDF/A | Download |
+| Send e-mail | Only if set on the draft: dialog with recipient, subject, text, and attachments. Send mails; Cancel discards. SMTP under **Settings → E-mail**; otherwise download |
 | Record payment | Amount; partial OK |
+| Payment reminder / 1st reminder / 2nd reminder | Only for an overdue invoice with an open amount, in that order. Own PDF in the output folder. New deadline: 7 days. The invoice PDF stays unchanged. Nothing is sent automatically. |
 | Credit note | Void `{Number}-S` |
 
 Corrections only via credit note — not by editing an approved invoice.
@@ -262,6 +267,7 @@ The search field lives in the **header**; **type filters** sit above it.
 |------|---------|
 | Language | UI language (top of the drawer) |
 | **Archive** | Auto-archive, interval, archive folder |
+| **E-mail** | Global SMTP (host, port, user, password, from address, optional from name) |
 | **Invoicing** | Seller, layout, numbers, folder & import |
 
 Separate number series for invoices, articles, and services.
@@ -282,6 +288,6 @@ go run ./cmd/heimdall -config config.yaml
 
 Docker: `docker compose up --build`.
 
-Important keys: `watch.paths`, `http.addr`, `huginn.*`, `muninn.archive_*`, `skald.enabled` / `output_dir`.
+Important keys: `watch.paths`, `http.addr`, `huginn.*`, `muninn.archive_*`, `smtp`, `skald.enabled` / `output_dir`.
 
 Analysis typically needs **Kronk** or **Ollama**, optional Poppler/Tesseract. Data and versions live under `.heimdall/` next to your files.

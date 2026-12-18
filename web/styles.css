@@ -1065,20 +1065,86 @@ body.skald-editing {
   overflow: hidden;
 }
 
-.skald-editor-bar {
+.skald-dunning-list {
+  margin: 0.85rem 0 0.4rem;
+}
+
+.skald-dunning-list h3 {
+  margin: 0 0 0.35rem;
+  font-size: 0.95rem;
+}
+
+.skald-dunning-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.skald-dunning-list li {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  gap: 0.45rem 0.8rem;
+  align-items: baseline;
+  padding: 0.2rem 0;
+}
+
+.skald-editor-bar {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
   gap: 0.55rem;
   width: 100%;
   max-width: 1080px;
   margin: 0 auto;
-  padding: 0.65rem 0;
+  padding: 0.65rem 0 0.75rem;
   border-bottom: 1px solid var(--line);
   position: sticky;
   top: 0;
   background: var(--bg, #f7f4ee);
   z-index: 2;
+}
+
+.skald-editor-bar-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.skald-editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.65rem 1.25rem;
+}
+
+.skald-editor-actions-flow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.65rem 1rem;
+  margin-left: auto;
+}
+
+.skald-editor-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+  min-width: 0;
+}
+
+.skald-editor-group-label {
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.skald-editor-group-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
 }
 
 .skald-editor-title {
@@ -1101,6 +1167,25 @@ body.skald-editing {
   backdrop-filter: blur(4px);
 }
 
+.skald-dialog-send {
+  width: min(36rem, 100%);
+  max-height: min(90vh, 44rem);
+  overflow: auto;
+}
+
+.skald-send-flag {
+  margin-top: 0.75rem;
+}
+
+.skald-send-attachments {
+  margin: 0.2rem 0 0;
+  padding-left: 1.15rem;
+}
+
+.skald-dialog-send textarea {
+  min-height: 8rem;
+  resize: vertical;
+}
 .skald-dialog {
   width: min(22rem, 100%);
   padding: 1.15rem 1.25rem 1.2rem;

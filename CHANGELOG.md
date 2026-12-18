@@ -4,7 +4,33 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versioning follows [Semantic Versioning](https://semver.org/).
 Current version: see `internal/version/version.go`.
 
-### Unreleased
+### 0.4.0 – SKALD e-mail, SMTP settings, and dunning
+
+- **Invoice e-mail**
+  - Optional **Send by e-mail** on the draft. After approve the compose dialog
+    opens with recipient, subject, text, and PDF/A + XML attachments. Send mails;
+    Cancel discards. Nothing is sent automatically.
+  - Customers can store invoice recipient, subject, and body with variables such
+    as `{{invoice_number}}` and `{{period}}` (e.g. Oktober 2026).
+- **SMTP**
+  - Global setting under **Settings → E-mail** (host, port, user, password,
+    from address, optional from name), stored in `.heimdall/smtp_settings.json`.
+  - `config.yaml` `smtp` (or legacy `skald.smtp`) remains the fallback until saved.
+  - The SMTP envelope uses the from address; a display name without `@` is not
+    sent as MAIL FROM.
+- **Dunning**
+  - Overdue invoices with an open amount can issue **Zahlungserinnerung**,
+    **1. Mahnung**, and **2. Mahnung** in that order. Each letter is its own PDF
+    under the invoice output folder; the frozen invoice PDF/XML stay unchanged.
+    Letters name a new 7-day deadline. Nothing is sent automatically.
+  - After a letter is issued, the last stage appears under **Due** in the list.
+- **Invoice editor**
+  - Actions are grouped: Document, Send, Payment, Dunning, Correction.
+    Issued dunning PDFs stay in the dunning list, not as extra toolbar buttons.
+  - Approved invoices keep the frozen PDF view and drop the **Preview PDF** button.
+- **Documentation**
+  - EN/DE handbooks and README: e-mail compose, global SMTP, dunning, grouped
+    editor actions. Handbook screenshots refreshed.
 
 ### 0.3.2 – SKALD filters, overdue work list, payment terms
 

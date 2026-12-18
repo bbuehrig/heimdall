@@ -13,22 +13,22 @@ const (
 
 // Seller is the issuing party (Absender) + document layout options.
 type Seller struct {
-	Name             string `json:"name"`
-	Street           string `json:"street"`
-	PostalCode       string `json:"postal_code"`
-	City             string `json:"city"`
-	CountryCode      string `json:"country_code"` // ISO 3166-1 alpha-2
-	VATID            string `json:"vat_id"`
-	TaxNumber        string `json:"tax_number,omitempty"`
-	IBAN             string `json:"iban"`
-	BIC              string `json:"bic,omitempty"`
-	Email            string `json:"email"` // electronic address BT-34
-	Phone            string `json:"phone,omitempty"`
-	ContactName      string `json:"contact_name,omitempty"`
-	Website          string `json:"website,omitempty"`
-	LogoRelPath      string `json:"logo_rel_path,omitempty"`      // under watch root or absolute
-	SignatureRelPath string `json:"signature_rel_path,omitempty"` // Unterschrift image
-	PaymentMeansCode string `json:"payment_means_code,omitempty"`
+	Name             string   `json:"name"`
+	Street           string   `json:"street"`
+	PostalCode       string   `json:"postal_code"`
+	City             string   `json:"city"`
+	CountryCode      string   `json:"country_code"` // ISO 3166-1 alpha-2
+	VATID            string   `json:"vat_id"`
+	TaxNumber        string   `json:"tax_number,omitempty"`
+	IBAN             string   `json:"iban"`
+	BIC              string   `json:"bic,omitempty"`
+	Email            string   `json:"email"` // electronic address BT-34
+	Phone            string   `json:"phone,omitempty"`
+	ContactName      string   `json:"contact_name,omitempty"`
+	Website          string   `json:"website,omitempty"`
+	LogoRelPath      string   `json:"logo_rel_path,omitempty"`      // under watch root or absolute
+	SignatureRelPath string   `json:"signature_rel_path,omitempty"` // Unterschrift image
+	PaymentMeansCode string   `json:"payment_means_code,omitempty"`
 	DefaultTaxRate   string   `json:"default_tax_rate,omitempty"`
 	TaxRates         []string `json:"tax_rates,omitempty"` // e.g. 0, 7, 19 (DE)
 	DefaultCurrency  string   `json:"default_currency,omitempty"`
@@ -51,13 +51,13 @@ type Seller struct {
 
 // Customer is a bill-to party.
 type Customer struct {
-	ID               string `json:"id"`
-	Number           string `json:"number,omitempty"` // Kundennummer e.g. K-00035
-	Name             string `json:"name"`
-	Street           string `json:"street"`
-	PostalCode       string `json:"postal_code"`
-	City             string `json:"city"`
-	CountryCode      string `json:"country_code"`
+	ID          string `json:"id"`
+	Number      string `json:"number,omitempty"` // Kundennummer e.g. K-00035
+	Name        string `json:"name"`
+	Street      string `json:"street"`
+	PostalCode  string `json:"postal_code"`
+	City        string `json:"city"`
+	CountryCode string `json:"country_code"`
 	// Optional physical / visiting address (Papierkram „Haus“).
 	PhysicalStreet     string `json:"physical_street,omitempty"`
 	PhysicalPostalCode string `json:"physical_postal_code,omitempty"`
@@ -77,23 +77,26 @@ type Customer struct {
 	SEPAMandateRef string `json:"sepa_mandate_ref,omitempty"`
 	SEPAAccepted   string `json:"sepa_accepted,omitempty"` // ja/nein
 	// Default recipient (Standardempfänger).
-	ContactSalutation string `json:"contact_salutation,omitempty"`
-	ContactTitle      string `json:"contact_title,omitempty"`
-	ContactFirstName  string `json:"contact_first_name,omitempty"`
-	ContactLastName   string `json:"contact_last_name,omitempty"`
-	ContactEmail      string `json:"contact_email,omitempty"`
-	ContactPhone      string `json:"contact_phone,omitempty"`
-	ContactFax        string `json:"contact_fax,omitempty"`
-	ContactMobile     string `json:"contact_mobile,omitempty"`
-	ContactSkype      string `json:"contact_skype,omitempty"`
-	ContactNotes      string `json:"contact_notes,omitempty"`
-	BuyerReference    string `json:"buyer_reference,omitempty"`
-	PaymentTermsDays  int    `json:"payment_terms_days,omitempty"`
-	Notes             string `json:"notes,omitempty"`
-	ExternalID        string `json:"external_id,omitempty"`
-	ExternalSource    string `json:"external_source,omitempty"`
-	CreatedAt         time.Time `json:"created_at"`
-	UpdatedAt         time.Time `json:"updated_at"`
+	ContactSalutation  string    `json:"contact_salutation,omitempty"`
+	ContactTitle       string    `json:"contact_title,omitempty"`
+	ContactFirstName   string    `json:"contact_first_name,omitempty"`
+	ContactLastName    string    `json:"contact_last_name,omitempty"`
+	ContactEmail       string    `json:"contact_email,omitempty"`
+	ContactPhone       string    `json:"contact_phone,omitempty"`
+	ContactFax         string    `json:"contact_fax,omitempty"`
+	ContactMobile      string    `json:"contact_mobile,omitempty"`
+	ContactSkype       string    `json:"contact_skype,omitempty"`
+	ContactNotes       string    `json:"contact_notes,omitempty"`
+	InvoiceEmail       string    `json:"invoice_email,omitempty"`
+	InvoiceMailSubject string    `json:"invoice_mail_subject,omitempty"`
+	InvoiceMailBody    string    `json:"invoice_mail_body,omitempty"`
+	BuyerReference     string    `json:"buyer_reference,omitempty"`
+	PaymentTermsDays   int       `json:"payment_terms_days,omitempty"`
+	Notes              string    `json:"notes,omitempty"`
+	ExternalID         string    `json:"external_id,omitempty"`
+	ExternalSource     string    `json:"external_source,omitempty"`
+	CreatedAt          time.Time `json:"created_at"`
+	UpdatedAt          time.Time `json:"updated_at"`
 }
 
 const (
@@ -136,7 +139,7 @@ type Task struct {
 	CustomerID       string        `json:"customer_id"`
 	ServiceArticleID string        `json:"service_article_id"`
 	Title            string        `json:"title"`
-	Status           string        `json:"status"` // open | done
+	Status           string        `json:"status"`             // open | done
 	Segments         []TaskSegment `json:"segments,omitempty"` // exact times until Fertig
 	Notes            string        `json:"notes,omitempty"`
 	CreatedAt        time.Time     `json:"created_at"`
@@ -150,7 +153,7 @@ type TimeEntry struct {
 	ProjectID        string     `json:"project_id"`
 	CustomerID       string     `json:"customer_id"`
 	ServiceArticleID string     `json:"service_article_id"` // rate used for invoicing
-	Title            string     `json:"title,omitempty"`   // snapshot of task title
+	Title            string     `json:"title,omitempty"`    // snapshot of task title
 	StartedAt        time.Time  `json:"started_at"`
 	StoppedAt        *time.Time `json:"stopped_at,omitempty"`
 	Minutes          int        `json:"minutes"` // rounded duration
@@ -171,34 +174,34 @@ type CompleteTaskResult struct {
 
 // Project groups work for a customer with an optional quantity budget.
 type Project struct {
-	ID             string    `json:"id"`
-	Name           string    `json:"name"`
-	CustomerID     string    `json:"customer_id"`
-	ArticleIDs     []string  `json:"article_ids"`           // at least one product/service
-	BudgetQty      string    `json:"budget_qty,omitempty"`  // e.g. "40"
-	BudgetUnit     string    `json:"budget_unit,omitempty"` // usually HUR (hours)
-	StartDate         string    `json:"start_date,omitempty"`
-	EndDate           string    `json:"end_date,omitempty"`
-	PaymentTermsDays  int       `json:"payment_terms_days,omitempty"` // 0 = inherit customer / default
-	Members           string    `json:"members,omitempty"` // Papierkram „Mitglieder“
-	Notes          string    `json:"notes,omitempty"`
-	ExternalID     string    `json:"external_id,omitempty"`
-	ExternalSource string    `json:"external_source,omitempty"`
-	CreatedAt      time.Time `json:"created_at"`
-	UpdatedAt      time.Time `json:"updated_at"`
+	ID               string    `json:"id"`
+	Name             string    `json:"name"`
+	CustomerID       string    `json:"customer_id"`
+	ArticleIDs       []string  `json:"article_ids"`           // at least one product/service
+	BudgetQty        string    `json:"budget_qty,omitempty"`  // e.g. "40"
+	BudgetUnit       string    `json:"budget_unit,omitempty"` // usually HUR (hours)
+	StartDate        string    `json:"start_date,omitempty"`
+	EndDate          string    `json:"end_date,omitempty"`
+	PaymentTermsDays int       `json:"payment_terms_days,omitempty"` // 0 = inherit customer / default
+	Members          string    `json:"members,omitempty"`            // Papierkram „Mitglieder“
+	Notes            string    `json:"notes,omitempty"`
+	ExternalID       string    `json:"external_id,omitempty"`
+	ExternalSource   string    `json:"external_source,omitempty"`
+	CreatedAt        time.Time `json:"created_at"`
+	UpdatedAt        time.Time `json:"updated_at"`
 }
 
 // ProjectBudget is a project plus live usage from linked invoices.
 type ProjectBudget struct {
 	Project
-	CustomerName  string  `json:"customer_name,omitempty"`
-	UsedQty       string  `json:"used_qty"`
-	RemainingQty  string  `json:"remaining_qty"`
-	UsedPct       float64 `json:"used_pct"` // 0–100+
-	BudgetLabel   string  `json:"budget_label,omitempty"`
-	InvoiceCount  int     `json:"invoice_count"`
-	BilledNet     string  `json:"billed_net,omitempty"`
-	BilledGross   string  `json:"billed_gross,omitempty"`
+	CustomerName  string   `json:"customer_name,omitempty"`
+	UsedQty       string   `json:"used_qty"`
+	RemainingQty  string   `json:"remaining_qty"`
+	UsedPct       float64  `json:"used_pct"` // 0–100+
+	BudgetLabel   string   `json:"budget_label,omitempty"`
+	InvoiceCount  int      `json:"invoice_count"`
+	BilledNet     string   `json:"billed_net,omitempty"`
+	BilledGross   string   `json:"billed_gross,omitempty"`
 	ArticleLabels []string `json:"article_labels,omitempty"`
 }
 
@@ -244,20 +247,31 @@ func (b *SeriesBundle) SetInvoice(s Series) {
 // ModuleSettings holds runtime SKALD preferences (overrides config.yaml defaults).
 type ModuleSettings struct {
 	// OutputDir is relative to the watch root (default: Ausgangsrechnungen).
-	OutputDir string `json:"output_dir"`
+	OutputDir string        `json:"output_dir"`
+	SMTP      *SMTPSettings `json:"smtp,omitempty"`
+}
+
+// SMTPSettings is optional outbound mail. Empty host disables send.
+type SMTPSettings struct {
+	Host        string `json:"host"`
+	Port        int    `json:"port,omitempty"`
+	User        string `json:"user,omitempty"`
+	Password    string `json:"password,omitempty"`
+	From        string `json:"from,omitempty"`
+	PasswordSet bool   `json:"password_set,omitempty"`
 }
 
 // Line is one invoice position.
 type Line struct {
-	ArticleID     string   `json:"article_id,omitempty"`
-	Description   string   `json:"description"`
-	Quantity      string   `json:"quantity"`
-	Unit          string   `json:"unit"`
-	UnitPrice     string   `json:"unit_price"`
-	DiscountPct   string   `json:"discount_pct,omitempty"`
-	TaxRate       string   `json:"tax_rate"`
-	TaxCategory   string   `json:"tax_category,omitempty"`
-	TimeEntryIDs  []string `json:"time_entry_ids,omitempty"`
+	ArticleID    string   `json:"article_id,omitempty"`
+	Description  string   `json:"description"`
+	Quantity     string   `json:"quantity"`
+	Unit         string   `json:"unit"`
+	UnitPrice    string   `json:"unit_price"`
+	DiscountPct  string   `json:"discount_pct,omitempty"`
+	TaxRate      string   `json:"tax_rate"`
+	TaxCategory  string   `json:"tax_category,omitempty"`
+	TimeEntryIDs []string `json:"time_entry_ids,omitempty"`
 }
 
 // TimeDetail is a frozen snapshot of a billed time entry for the PDF timesheet page.
@@ -296,40 +310,59 @@ type Artifacts struct {
 
 // Invoice is a SKALD outbound invoice document.
 type Invoice struct {
-	ID             string     `json:"id"`
-	Status         string     `json:"status"`
-	Number         string     `json:"number,omitempty"`
-	CustomerID     string     `json:"customer_id"`
-	ProjectID      string     `json:"project_id,omitempty"`
-	CustomerSnap   *Customer    `json:"customer_snap,omitempty"`
-	SellerSnap     *Seller      `json:"seller_snap,omitempty"`
-	Lines          []Line       `json:"lines"`
-	TimeDetails    []TimeDetail `json:"time_details,omitempty"` // PDF page 2 (Abgerechnete Zeiten)
-	Currency       string       `json:"currency"`
-	IssueDate         string `json:"issue_date,omitempty"`
-	DueDate           string `json:"due_date,omitempty"`
-	PaymentTermsDays  int    `json:"payment_terms_days,omitempty"`
-	DeliveryDate   string     `json:"delivery_date,omitempty"`
-	PeriodStart    string     `json:"period_start,omitempty"` // Leistungszeitraum
-	PeriodEnd      string     `json:"period_end,omitempty"`
-	Subject        string `json:"subject,omitempty"`
-	Greeting       string `json:"greeting,omitempty"`
-	BuyerReference string `json:"buyer_reference,omitempty"`
-	Note           string `json:"note,omitempty"`
+	ID               string       `json:"id"`
+	Status           string       `json:"status"`
+	Number           string       `json:"number,omitempty"`
+	CustomerID       string       `json:"customer_id"`
+	ProjectID        string       `json:"project_id,omitempty"`
+	CustomerSnap     *Customer    `json:"customer_snap,omitempty"`
+	SellerSnap       *Seller      `json:"seller_snap,omitempty"`
+	Lines            []Line       `json:"lines"`
+	TimeDetails      []TimeDetail `json:"time_details,omitempty"` // PDF page 2 (Abgerechnete Zeiten)
+	Currency         string       `json:"currency"`
+	IssueDate        string       `json:"issue_date,omitempty"`
+	DueDate          string       `json:"due_date,omitempty"`
+	PaymentTermsDays int          `json:"payment_terms_days,omitempty"`
+	SendEmail        *bool        `json:"send_email,omitempty"` // nil = legacy invoice; false = do not mail
+	DeliveryDate     string       `json:"delivery_date,omitempty"`
+	PeriodStart      string       `json:"period_start,omitempty"` // Leistungszeitraum
+	PeriodEnd        string       `json:"period_end,omitempty"`
+	Subject          string       `json:"subject,omitempty"`
+	Greeting         string       `json:"greeting,omitempty"`
+	BuyerReference   string       `json:"buyer_reference,omitempty"`
+	Note             string       `json:"note,omitempty"`
 	// Import / Papierkram extras
-	Kind           string `json:"kind,omitempty"`             // Rechnung, Gutschrift, …
-	Skonto         string `json:"skonto,omitempty"`           // amount as in CSV
-	PaidAmount     string `json:"paid_amount,omitempty"`
-	PaidDate       string `json:"paid_date,omitempty"`
-	ReminderDate   string `json:"reminder_date,omitempty"` // Mahnungsdatum
-	ServiceRef     string `json:"service_ref,omitempty"`   // Waren & Dienstleistungen / Angebot
-	CustomerCountry string `json:"customer_country,omitempty"`
-	Totals         Totals     `json:"totals"`
-	CreditOf       string     `json:"credit_of,omitempty"`
-	Replaces       string     `json:"replaces,omitempty"` // Ersatzrechnung for cancelled invoice id
-	Immutable      bool       `json:"immutable,omitempty"`
-	Artifacts      Artifacts  `json:"artifacts"`
-	CreatedAt      time.Time  `json:"created_at"`
-	UpdatedAt      time.Time  `json:"updated_at"`
-	ApprovedAt     *time.Time `json:"approved_at,omitempty"`
+	Kind         string          `json:"kind,omitempty"`   // Rechnung, Gutschrift, …
+	Skonto       string          `json:"skonto,omitempty"` // amount as in CSV
+	PaidAmount   string          `json:"paid_amount,omitempty"`
+	PaidDate     string          `json:"paid_date,omitempty"`
+	ReminderDate string          `json:"reminder_date,omitempty"` // Mahnungsdatum
+	Dunning      []DunningNotice `json:"dunning,omitempty"`
+
+	ServiceRef      string     `json:"service_ref,omitempty"` // Waren & Dienstleistungen / Angebot
+	CustomerCountry string     `json:"customer_country,omitempty"`
+	Totals          Totals     `json:"totals"`
+	CreditOf        string     `json:"credit_of,omitempty"`
+	Replaces        string     `json:"replaces,omitempty"` // Ersatzrechnung for cancelled invoice id
+	Immutable       bool       `json:"immutable,omitempty"`
+	Artifacts       Artifacts  `json:"artifacts"`
+	CreatedAt       time.Time  `json:"created_at"`
+	UpdatedAt       time.Time  `json:"updated_at"`
+	ApprovedAt      *time.Time `json:"approved_at,omitempty"`
+}
+
+// Dunning stages for overdue invoices.
+const (
+	DunningReminder = "reminder" // Zahlungserinnerung
+	DunningFirst    = "first"    // 1. Mahnung
+	DunningSecond   = "second"   // 2. Mahnung
+)
+
+// DunningNotice is one issued payment reminder or formal dunning letter.
+type DunningNotice struct {
+	Stage     string    `json:"stage"`
+	PDF       string    `json:"pdf"`
+	IssueDate string    `json:"issue_date"`
+	DueDate   string    `json:"due_date"` // new payment deadline on the letter
+	CreatedAt time.Time `json:"created_at"`
 }

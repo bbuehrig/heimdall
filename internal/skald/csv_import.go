@@ -135,6 +135,9 @@ func (s *Service) ImportCustomersCSV(data []byte) (ImportResult, error) {
 			cust.ID = existing.ID
 			cust.PaymentTermsDays = existing.PaymentTermsDays
 			cust.BuyerReference = existing.BuyerReference
+			cust.InvoiceEmail = existing.InvoiceEmail
+			cust.InvoiceMailSubject = existing.InvoiceMailSubject
+			cust.InvoiceMailBody = existing.InvoiceMailBody
 			if _, err := s.UpsertCustomer(cust); err != nil {
 				out.Errors = append(out.Errors, fmt.Sprintf("row %d %s: %v", i+2, name, err))
 				out.Skipped++

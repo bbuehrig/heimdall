@@ -40,6 +40,7 @@ type App struct {
 	staticFS   fs.FS
 	docsFS     fs.FS
 	settingsMu sync.RWMutex // guards Muninn archive settings mutated via UI
+	smtpSource string
 }
 
 func New(cfg core.Config, log *slog.Logger, staticFS, docsFS fs.FS) (*App, error) {
@@ -114,6 +115,7 @@ func New(cfg core.Config, log *slog.Logger, staticFS, docsFS fs.FS) (*App, error
 				User:     cfg.Skald.SMTP.User,
 				Password: cfg.Skald.SMTP.Password,
 				From:     cfg.Skald.SMTP.From,
+				FromName: cfg.Skald.SMTP.FromName,
 			},
 		}, store.MetaRoot(), store.Root(), log)
 		if err != nil {
@@ -132,6 +134,7 @@ func New(cfg core.Config, log *slog.Logger, staticFS, docsFS fs.FS) (*App, error
 		staticFS: staticFS,
 		docsFS:   docsFS,
 	}
+	a.loadSMTPSettings()
 	analyzer.OnDocumentSaved = search.OnDocumentUpdated
 	a.loadArchiveSettingsOverride()
 	return a, nil
@@ -352,6 +355,20 @@ func (a *App) Run(ctx context.Context) error {
 				return nil, err
 			}
 			return a.SaveArchiveSettings(dto)
+		},
+		GetSMTPSettings: func() (any, error) {
+			return a.GetSMTPSettings(), nil
+		},
+		SaveSMTPSettings: func(body any) (any, error) {
+			raw, err := json.Marshal(body)
+			if err != nil {
+				return nil, err
+			}
+			var dto SMTPSettingsDTO
+			if err := json.Unmarshal(raw, &dto); err != nil {
+				return nil, err
+			}
+			return a.SaveSMTPSettings(dto)
 		},
 		MountSkald: func(r chi.Router) {
 			skald.Mount(r, a.skald)

@@ -40,7 +40,18 @@ type Config struct {
 	Huginn  HuginnConfig `yaml:"huginn"`
 	Muninn  MuninnConfig `yaml:"muninn"`
 	Skald   SkaldConfig  `yaml:"skald"`
+	SMTP    SMTPConfig   `yaml:"smtp"`
 	Log     LogConfig    `yaml:"log"`
+}
+
+// SMTPConfig is optional outbound mail for the whole app.
+type SMTPConfig struct {
+	Host     string `yaml:"host"`
+	Port     int    `yaml:"port"`
+	User     string `yaml:"user"`
+	Password string `yaml:"password"`
+	From     string `yaml:"from"`
+	FromName string `yaml:"from_name"`
 }
 
 // SkaldConfig controls outbound invoicing.
@@ -57,6 +68,7 @@ type SkaldSMTPConfig struct {
 	User     string `yaml:"user"`
 	Password string `yaml:"password"`
 	From     string `yaml:"from"`
+	FromName string `yaml:"from_name"`
 }
 
 // MuninnConfig controls search/archive behaviour.
@@ -93,12 +105,12 @@ type WatchConfig struct {
 }
 
 type HuginnConfig struct {
-	Enabled     bool     `yaml:"enabled"`
-	Provider    string   `yaml:"provider"` // ollama | kronk
-	OllamaURL   string   `yaml:"ollama_url"`
-	KronkURL    string   `yaml:"kronk_url"`
-	KronkAPIKey string   `yaml:"kronk_api_key"` // optional Bearer token
-	VisionModel string   `yaml:"vision_model"`
+	Enabled     bool   `yaml:"enabled"`
+	Provider    string `yaml:"provider"` // ollama | kronk
+	OllamaURL   string `yaml:"ollama_url"`
+	KronkURL    string `yaml:"kronk_url"`
+	KronkAPIKey string `yaml:"kronk_api_key"` // optional Bearer token
+	VisionModel string `yaml:"vision_model"`
 	// TextModel classifies/corrects from plain text (office, OCR output).
 	// Empty falls back to VisionModel for backward compatibility.
 	TextModel string   `yaml:"text_model"`
@@ -168,6 +180,7 @@ func DefaultConfig() Config {
 			OutputDir: "Ausgangsrechnungen",
 			SMTP:      SkaldSMTPConfig{Port: 587},
 		},
+		SMTP: SMTPConfig{Port: 587},
 		Log: LogConfig{
 			Level: "info",
 		},
@@ -252,6 +265,9 @@ func (c *Config) applyDefaults() {
 	}
 	if c.Skald.SMTP.Port == 0 {
 		c.Skald.SMTP.Port = def.Skald.SMTP.Port
+	}
+	if c.SMTP.Port == 0 {
+		c.SMTP.Port = def.SMTP.Port
 	}
 	if skaldAbsent {
 		c.Skald.Enabled = true

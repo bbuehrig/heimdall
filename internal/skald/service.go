@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"heimdall/internal/osopen"
@@ -15,9 +16,9 @@ import (
 
 // Config controls SKALD runtime behaviour.
 type Config struct {
-	Enabled    bool
-	OutputDir  string // relative to watch root
-	SMTP SMTPConfig
+	Enabled   bool
+	OutputDir string // relative to watch root
+	SMTP      SMTPConfig
 }
 
 // SMTPConfig enables optional e-mail send.
@@ -27,14 +28,17 @@ type SMTPConfig struct {
 	User     string
 	Password string
 	From     string
+	FromName string
 }
 
 // Service is the SKALD outbound invoicing module.
 type Service struct {
-	cfg       Config
-	store     *Store
-	watchRoot string
-	log       *slog.Logger
+	cfg          Config
+	store        *Store
+	watchRoot    string
+	log          *slog.Logger
+	smtpMu       sync.RWMutex
+	smtpOverride *SMTPConfig
 }
 
 func New(cfg Config, metaRoot, watchRoot string, log *slog.Logger) (*Service, error) {
@@ -59,7 +63,47 @@ func (s *Service) Name() string { return "skald" }
 func (s *Service) Enabled() bool { return s.cfg.Enabled }
 
 func (s *Service) SMTPConfigured() bool {
-	return s.cfg.SMTP.Host != "" && s.cfg.SMTP.From != ""
+	smtp := s.EffectiveSMTP()
+	_, addr := NormalizeSMTPIdentity(smtp.From, smtp.FromName, smtp.User)
+	return smtp.Host != "" && addr != ""
+}
+
+// SetSMTP applies the global Heimdall SMTP settings.
+func (s *Service) SetSMTP(cfg SMTPConfig) {
+	if cfg.Port == 0 {
+		cfg.Port = 587
+	}
+	s.smtpMu.Lock()
+	s.smtpOverride = &cfg
+	s.smtpMu.Unlock()
+}
+
+// EffectiveSMTP returns the global override when set, otherwise SKALD settings or config.yaml.
+func (s *Service) EffectiveSMTP() SMTPConfig {
+	s.smtpMu.RLock()
+	override := s.smtpOverride
+	s.smtpMu.RUnlock()
+	if override != nil {
+		return *override
+	}
+	if st, err := s.store.GetSettings(); err == nil && st.SMTP != nil {
+		cfg := SMTPConfig{
+			Host:     strings.TrimSpace(st.SMTP.Host),
+			Port:     st.SMTP.Port,
+			User:     strings.TrimSpace(st.SMTP.User),
+			Password: st.SMTP.Password,
+			From:     strings.TrimSpace(st.SMTP.From),
+		}
+		if cfg.Port == 0 {
+			cfg.Port = 587
+		}
+		return cfg
+	}
+	cfg := s.cfg.SMTP
+	if cfg.Port == 0 {
+		cfg.Port = 587
+	}
+	return cfg
 }
 
 func (s *Service) Store() *Store { return s.store }
@@ -99,10 +143,40 @@ func (s *Service) GetSettings() (ModuleSettings, error) {
 	if strings.TrimSpace(st.OutputDir) == "" {
 		st.OutputDir = s.cfg.OutputDir
 	}
+	st.SMTP = nil
 	return st, nil
 }
 
 func (s *Service) SaveSettings(v ModuleSettings) error {
+	existing, err := s.store.GetSettings()
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(v.OutputDir) == "" {
+		v.OutputDir = existing.OutputDir
+	}
+	if v.SMTP == nil {
+		v.SMTP = existing.SMTP
+	} else {
+		smtp := SMTPSettings{
+			Host:     strings.TrimSpace(v.SMTP.Host),
+			Port:     v.SMTP.Port,
+			User:     strings.TrimSpace(v.SMTP.User),
+			Password: v.SMTP.Password,
+			From:     strings.TrimSpace(v.SMTP.From),
+		}
+		if smtp.Port == 0 {
+			smtp.Port = 587
+		}
+		if smtp.Password == "" {
+			if existing.SMTP != nil {
+				smtp.Password = existing.SMTP.Password
+			} else {
+				smtp.Password = s.cfg.SMTP.Password
+			}
+		}
+		v.SMTP = &smtp
+	}
 	return s.store.SaveSettings(v)
 }
 
@@ -389,6 +463,7 @@ func (s *Service) CreateInvoice(customerID, projectID string) (Invoice, error) {
 		DeliveryDate: today,
 		CreatedAt:    now,
 		UpdatedAt:    now,
+		SendEmail:    boolPtr(false),
 	}
 	if cust, err := s.store.GetCustomer(customerID); err == nil {
 		inv.BuyerReference = cust.BuyerReference
@@ -471,6 +546,9 @@ func (s *Service) UpdateInvoice(inv Invoice) (Invoice, error) {
 	}
 	inv.Totals = totals
 	applyInvoicePaymentTerms(&inv, existing)
+	if inv.SendEmail == nil {
+		inv.SendEmail = existing.SendEmail
+	}
 	inv.Replaces = existing.Replaces
 	if len(inv.TimeDetails) == 0 {
 		inv.TimeDetails = existing.TimeDetails
@@ -691,6 +769,7 @@ func (s *Service) CreateStorno(originalID string) (Invoice, error) {
 		Kind:           "Storno",
 		Totals:         totals,
 		CreditOf:       orig.ID,
+		SendEmail:      boolPtr(false),
 		Immutable:      true,
 		CreatedAt:      now,
 		UpdatedAt:      now,

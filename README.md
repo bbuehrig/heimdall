@@ -62,8 +62,9 @@ SKALD is the composing counterpart to HUGINN’s inbound analysis: customers, li
 | Zeiten / Projekte | Tasks with timer; bill unbilled time; project budgets; optional project payment terms |
 | PDF/A + ZUGFeRD | Human-readable PDF/A-3 with embedded CII |
 | E-Rechnung XML | Same CII extracted beside the PDF for pure XRechnung exchange |
-| Versand | Download always; optional SMTP (`skald.smtp`) |
+| Versand | Download always. Optional per-invoice e-mail compose (customer templates with variables); global SMTP under Settings → E-mail |
 | Statusverwaltung | Draft → approved → paid (partial payments) / cancelled; overdue from the due date |
+| Mahnwesen | Overdue invoices: Zahlungserinnerung, then 1. Mahnung, then 2. Mahnung as own PDFs |
 
 UI: side-nav **Rechnungen / Invoices**. Config: `skald` in [`config.example.yaml`](./config.example.yaml).
 
@@ -83,9 +84,9 @@ to the browser locale (`fr-BE`/`nl-BE` → French/Dutch).
 | **Ordner → Spalten** | Miller columns along the path (context without a full tree) |
 | **Ordner → Neueste** | Chronological file list (active documents only) |
 | **Archiv** | Shelved documents; archive moves the file under `Archiv/`; rules by age+type (`muninn.archive_rules`, optional auto) |
-| **Rechnungen** | SKALD: invoices, time/tasks, projects, customers, articles; draft/approve; PDF/A+XML; list filters and overdue work list |
+| **Rechnungen** | SKALD: invoices, time/tasks, projects, customers, articles; draft/approve; PDF/A+XML; e-mail compose; list filters, overdue work list, and dunning PDFs |
 | **Suche** | Header search (MUNINN FTS5 + SKALD entities when Everywhere); type chips **above** the field; optional folder scope; `archived:yes` |
-| **Einstellungen** | Language; Archive rules; Invoicing (seller, layout, number series, output folder, CSV) |
+| **Einstellungen** | Language; Archive rules; E-mail (global SMTP); Invoicing (seller, layout, number series, output folder, CSV) |
 | **Hilfe** | Embedded handbook; opens at the section for the current view |
 | Status bar | Bottom right: online / version / model |
 | Search loading | Spinner + status text while the query is in flight |
@@ -343,6 +344,8 @@ Analysis / search text today:
 - `POST /api/muninn/archive-rules/apply` — archive all rule matches
 - `GET /api/settings/archive` — effective archive admin settings
 - `PUT /api/settings/archive` — save rules/auto-archive to `.heimdall/archive_settings.json`
+- `GET /api/settings/smtp` — global SMTP settings (password omitted)
+- `PUT /api/settings/smtp` — save SMTP to `.heimdall/smtp_settings.json`
 - `POST /api/huginn/reenrich` — re-apply enrich rules to all documents (no LLM)
 - `DELETE /api/documents/{id}`
 
@@ -404,8 +407,8 @@ Workflow: `.github/workflows/ci.yml`
 
 ```bash
 # after updating CHANGELOG.md + internal/version/version.go
-git tag v0.3.2
-git push origin v0.3.2
+git tag v0.4.0
+git push origin v0.4.0
 ```
 
 ## Config

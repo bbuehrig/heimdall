@@ -22,7 +22,7 @@ import (
 // APIDeps are handlers wired by the application bootstrap.
 type APIDeps struct {
 	// ListDocuments returns documents; archived query is "", "0", "1", or "all".
-	ListDocuments func(archived string) (any, error)
+	ListDocuments   func(archived string) (any, error)
 	SearchDocuments func(q, pathPrefix string) (any, error)
 	// StreamSearchDocuments emits NDJSON SearchResult chunks (partial then done).
 	StreamSearchDocuments func(ctx context.Context, q, pathPrefix string, emit func(any) error) error
@@ -33,7 +33,7 @@ type APIDeps struct {
 	EnrichDocument func(id string) (any, error)
 	// EnrichAllDocuments batch-reapplies heuristics across the store.
 	EnrichAllDocuments func() (any, error)
-	OpenDocument          func(id string) (path string, contentType string, err error)
+	OpenDocument       func(id string) (path string, contentType string, err error)
 	// OpenVersion serves an immutable snapshot (1-based version number).
 	OpenVersion func(id string, number int) (path string, contentType string, err error)
 	// LaunchVersion opens a temp copy of a snapshot in the host editor.
@@ -58,6 +58,10 @@ type APIDeps struct {
 	GetArchiveSettings func() (any, error)
 	// SaveArchiveSettings persists archive admin settings (UI / file override).
 	SaveArchiveSettings func(body any) (any, error)
+	// GetSMTPSettings returns global outbound mail settings (password omitted).
+	GetSMTPSettings func() (any, error)
+	// SaveSMTPSettings persists global SMTP settings.
+	SaveSMTPSettings func(body any) (any, error)
 	// MountSkald registers /api/skald/* routes on the given sub-router.
 	MountSkald  func(r chi.Router)
 	HealthExtra func() map[string]any
@@ -364,6 +368,37 @@ func NewRouter(log *slog.Logger, deps APIDeps) http.Handler {
 			return
 		}
 		res, err := deps.SaveArchiveSettings(body)
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, res)
+	})
+
+	r.Get("/api/settings/smtp", func(w http.ResponseWriter, req *http.Request) {
+		if deps.GetSMTPSettings == nil {
+			http.Error(w, "smtp settings not configured", http.StatusNotImplemented)
+			return
+		}
+		res, err := deps.GetSMTPSettings()
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, res)
+	})
+
+	r.Put("/api/settings/smtp", func(w http.ResponseWriter, req *http.Request) {
+		if deps.SaveSMTPSettings == nil {
+			http.Error(w, "smtp settings not configured", http.StatusNotImplemented)
+			return
+		}
+		var body any
+		if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
+			http.Error(w, "invalid json", http.StatusBadRequest)
+			return
+		}
+		res, err := deps.SaveSMTPSettings(body)
 		if err != nil {
 			writeErr(w, err)
 			return

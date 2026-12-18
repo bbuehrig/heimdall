@@ -311,6 +311,110 @@
     return due < new Date();
   }
 
+  const dunningStages = ["reminder", "first", "second"];
+
+  function invoiceIsStorno(inv) {
+    return !!(inv?.credit_of || (inv?.number || "").toUpperCase().endsWith("-S"));
+  }
+
+  function invoiceDunningNotices(inv) {
+    return Array.isArray(inv?.dunning) ? inv.dunning : [];
+  }
+
+  function invoiceLastDunningStage(inv) {
+    const notices = invoiceDunningNotices(inv);
+    return notices.length ? notices[notices.length - 1].stage : "";
+  }
+
+  function invoiceNextDunningStage(inv) {
+    if (!invoiceIsOverdue(inv) || invoiceIsStorno(inv)) return "";
+    const have = new Set(invoiceDunningNotices(inv).map((n) => n.stage));
+    return dunningStages.find((stage) => !have.has(stage)) || "";
+  }
+
+  function dunningStageLabel(stage) {
+    return t("skaldDunningStage_" + stage) || stage;
+  }
+
+  function invoiceDunningCreateHTML(inv) {
+    const next = invoiceNextDunningStage(inv);
+    return next
+      ? `<button type="button" class="btn" id="skaldDunning" data-stage="${esc(next)}">${esc(dunningStageLabel(next))}</button>`
+      : "";
+  }
+
+  function editorActionGroupHTML(label, buttonsHTML) {
+    const buttons = String(buttonsHTML || "").trim();
+    if (!buttons) return "";
+    return `<div class="skald-editor-group">
+      <span class="skald-editor-group-label">${esc(label)}</span>
+      <div class="skald-editor-group-btns">${buttons}</div>
+    </div>`;
+  }
+
+  function invoiceEditorActionsHTML(inv, readonly) {
+    if (!readonly) {
+      return editorActionGroupHTML(
+        t("skaldActionGroupEdit"),
+        `<button type="button" class="btn" id="skaldSaveDraft">${esc(t("skaldSaveDraft"))}</button>
+         <button type="button" class="btn" id="skaldPreview">${esc(t("skaldPreviewPdf"))}</button>
+         <button type="button" class="btn btn-primary" id="skaldApprove">${esc(t("skaldApprove"))}</button>
+         <button type="button" class="btn btn-danger" id="skaldDeleteDraft">${esc(t("skaldDelete"))}</button>`
+      );
+    }
+    const documentBtns = `${
+      inv.artifacts?.pdf
+        ? `<button type="button" class="btn" id="skaldRevealPdf">${esc(revealPdfLabel())}</button>`
+        : ""
+    }
+      <a class="btn" href="/api/skald/invoices/${esc(inv.id)}/download/pdf" target="_blank">${esc(t("skaldDownloadPdf"))}</a>
+      ${
+        inv.artifacts?.xml
+          ? `<a class="btn" href="/api/skald/invoices/${esc(inv.id)}/download/xml" target="_blank">${esc(t("skaldDownloadXml"))}</a>`
+          : ""
+      }`;
+    const sendBtns =
+      inv.artifacts?.pdf && inv.status !== "cancelled" && invoiceAllowsEmail(inv)
+        ? `<button type="button" class="btn" id="skaldSendEmail">${esc(t("skaldSendEmail"))}</button>`
+        : "";
+    const canSettle = inv.status !== "cancelled" && !invoiceIsStorno(inv);
+    const paymentBtns =
+      canSettle && inv.status !== "paid"
+        ? `<button type="button" class="btn" id="skaldMarkPaid">${esc(t("skaldMarkPaid"))}</button>`
+        : "";
+    const dunningBtns = canSettle ? invoiceDunningCreateHTML(inv) : "";
+    const correctBtns = canSettle
+      ? `<button type="button" class="btn" id="skaldCredit">${esc(t("skaldCreditNote"))}</button>`
+      : "";
+    const flow = [
+      editorActionGroupHTML(t("skaldActionGroupSend"), sendBtns),
+      editorActionGroupHTML(t("skaldActionGroupPayment"), paymentBtns),
+      editorActionGroupHTML(t("skaldActionGroupDunning"), dunningBtns),
+      editorActionGroupHTML(t("skaldActionGroupCorrect"), correctBtns),
+    ].join("");
+    return `${editorActionGroupHTML(t("skaldActionGroupDocument"), documentBtns)}${
+      flow ? `<div class="skald-editor-actions-flow">${flow}</div>` : ""
+    }`;
+  }
+
+  function invoiceDunningListHTML(inv) {
+    const notices = invoiceDunningNotices(inv);
+    if (!notices.length) return "";
+    const rows = notices
+      .map((n) => {
+        const due = n.due_date ? ` · ${esc(t("skaldDueDate"))} ${esc(fmtISODate(n.due_date))}` : "";
+        return `<li>
+          <a href="/api/skald/invoices/${esc(inv.id)}/dunning/${esc(n.stage)}/download" target="_blank">${esc(dunningStageLabel(n.stage))}</a>
+          <span class="meta">${esc(fmtISODate(n.issue_date))}${due}</span>
+        </li>`;
+      })
+      .join("");
+    return `<div class="skald-dunning-list">
+      <h3>${esc(t("skaldDunningHeading"))}</h3>
+      <ul>${rows}</ul>
+    </div>`;
+  }
+
   function invoiceDocStatus(inv) {
     const key = ["draft", "approved", "sent", "paid", "cancelled"].includes(inv.status)
       ? inv.status
@@ -518,6 +622,11 @@
             <div class="skald-inv-due ${due.cls}">
               <span>${esc(due.date)}</span>
               ${due.extra ? `<span class="skald-inv-due-extra">${esc(due.extra)}</span>` : ""}
+              ${
+                invoiceLastDunningStage(inv)
+                  ? `<span class="skald-inv-due-extra">${esc(dunningStageLabel(invoiceLastDunningStage(inv)))}</span>`
+                  : ""
+              }
             </div>
             ${invoiceStatusIconsHTML(inv)}
             <div class="skald-row-actions skald-inv-actions">
@@ -658,6 +767,7 @@
     ed.innerHTML = `<p class="empty">${esc(t("loading"))}</p>`;
 
     const inv = await api(`/invoices/${id}`);
+    skaldStatus = await api("/status").catch(() => skaldStatus);
     customersCache = await api("/customers");
     articlesCache = await api("/articles");
     await ensureTaxRates();
@@ -687,45 +797,14 @@
 
     ed.innerHTML = `
       <div class="skald-editor-bar">
-        <button type="button" class="icon-btn" id="skaldEditorBack" aria-label="${esc(t("skaldBack"))}" title="${esc(t("skaldBack"))}">${iconBack()}</button>
-        <h2 class="skald-editor-title">${esc(inv.number || t("skaldDraft"))}</h2>
-        <span class="badge">${esc(t("skaldStatus_" + inv.status) || inv.status)}</span>
-        <span class="skald-editor-spacer"></span>
-        <span class="meta" id="skaldEditorStatus"></span>
-        ${
-          readonly
-            ? ""
-            : `<button type="button" class="btn" id="skaldSaveDraft">${esc(t("skaldSaveDraft"))}</button>
-               <button type="button" class="btn" id="skaldPreview">${esc(t("skaldPreviewPdf"))}</button>
-               <button type="button" class="btn btn-primary" id="skaldApprove">${esc(t("skaldApprove"))}</button>
-               <button type="button" class="btn btn-danger" id="skaldDeleteDraft">${esc(t("skaldDelete"))}</button>`
-        }
-        ${
-          readonly
-            ? `${
-                 inv.artifacts?.pdf
-                   ? `<button type="button" class="btn" id="skaldRevealPdf">${esc(revealPdfLabel())}</button>`
-                   : ""
-               }
-               <a class="btn" href="/api/skald/invoices/${esc(inv.id)}/download/pdf" target="_blank">${esc(t("skaldDownloadPdf"))}</a>
-               ${
-                 inv.artifacts?.xml
-                   ? `<a class="btn" href="/api/skald/invoices/${esc(inv.id)}/download/xml" target="_blank">${esc(t("skaldDownloadXml"))}</a>`
-                   : ""
-               }
-               <button type="button" class="btn" id="skaldPreview">${esc(t("skaldPreviewPdf"))}</button>
-               ${
-                 inv.status !== "cancelled" && !inv.credit_of && !(inv.number || "").toUpperCase().endsWith("-S")
-                   ? `${
-                       inv.status !== "paid"
-                         ? `<button type="button" class="btn" id="skaldMarkPaid">${esc(t("skaldMarkPaid"))}</button>`
-                         : ""
-                     }
-               <button type="button" class="btn" id="skaldCredit">${esc(t("skaldCreditNote"))}</button>`
-                   : ""
-               }`
-            : ""
-        }
+        <div class="skald-editor-bar-head">
+          <button type="button" class="icon-btn" id="skaldEditorBack" aria-label="${esc(t("skaldBack"))}" title="${esc(t("skaldBack"))}">${iconBack()}</button>
+          <h2 class="skald-editor-title">${esc(inv.number || t("skaldDraft"))}</h2>
+          <span class="badge">${esc(t("skaldStatus_" + inv.status) || inv.status)}</span>
+          <span class="skald-editor-spacer"></span>
+          <span class="meta" id="skaldEditorStatus"></span>
+        </div>
+        <div class="skald-editor-actions">${invoiceEditorActionsHTML(inv, readonly)}</div>
       </div>
       <div class="skald-editor-body">
         <div class="skald-editor-main">
@@ -776,6 +855,11 @@
                 <input id="skaldGreeting" ${readonly ? "disabled" : ""} value="${esc(inv.greeting || "")}" placeholder="${esc(t("skaldGreetingPlaceholder"))}" /></label>
               <label class="skald-field"><span>${esc(t("skaldNote"))}</span>
                 <textarea id="skaldNote" rows="2" ${readonly ? "disabled" : ""}>${esc(inv.note || "")}</textarea></label>
+              <label class="skald-check skald-send-flag">
+                <input type="checkbox" id="skaldSendEmailFlag" ${invoiceSendFlagChecked(inv) ? "checked" : ""} ${readonly ? "disabled" : ""} />
+                <span>${esc(t("skaldSendEmailFlag"))}</span>
+              </label>
+              <p class="meta">${esc(t("skaldSendEmailFlagHint"))}</p>
               ${
                 inv.kind || inv.skonto || inv.paid_amount || inv.paid_date || inv.reminder_date || inv.service_ref || inv.customer_country
                   ? `<div class="skald-grid skald-grid-4 skald-import-meta">
@@ -789,7 +873,6 @@
               </div>`
                   : ""
               }
-
               <h3>${esc(t("skaldLines"))}</h3>
               <table class="skald-lines-table">
                 <thead><tr>
@@ -815,6 +898,7 @@
               <p class="meta">${esc(t("skaldTotals"))}: ${esc(inv.totals?.net || "0")} + ${esc(inv.totals?.tax || "0")} = <strong>${esc(inv.totals?.gross || "0")} ${esc(inv.currency || "")}</strong></p>
             </div>
           </details>
+          ${invoiceDunningListHTML(inv)}
           <section class="skald-preview-block is-primary">
             <iframe id="skaldPreviewFrame" class="skald-preview-frame" title="PDF preview"></iframe>
             <p class="meta skald-preview-hint">${esc(readonly ? t("skaldFrozenHint") : t("skaldPreviewHint"))}</p>
@@ -855,6 +939,7 @@
       delivery_date: document.getElementById("skaldPeriodEnd")?.value || inv.delivery_date || "",
       greeting: document.getElementById("skaldGreeting")?.value || "",
       note: document.getElementById("skaldNote")?.value || "",
+      send_email: !!document.getElementById("skaldSendEmailFlag")?.checked,
       lines: collectLines(),
       time_details: inv.time_details || [],
     });
@@ -991,7 +1076,8 @@
         await api(`/invoices/${id}`, { method: "PUT", body: JSON.stringify(payload()) });
         const approved = await api(`/invoices/${id}/approve`, { method: "POST", body: "{}" });
         statusEl().textContent = t("skaldApproved");
-        openInvoice(approved.id);
+        await openInvoice(approved.id);
+        if (invoiceAllowsEmail(approved)) openSendDialog(approved);
       } catch (err) {
         statusEl().textContent = err.message;
       }
@@ -1020,6 +1106,21 @@
     document.getElementById("skaldMarkPaid")?.addEventListener("click", () => {
       openPaymentDialog(inv);
     });
+    document.getElementById("skaldSendEmail")?.addEventListener("click", () => {
+      openSendDialog(inv);
+    });
+    document.getElementById("skaldDunning")?.addEventListener("click", async () => {
+      const stage = document.getElementById("skaldDunning")?.dataset.stage || "";
+      const label = dunningStageLabel(stage);
+      if (!confirm(t("skaldConfirmDunning", { stage: label, number: inv.number || "" }))) return;
+      try {
+        statusEl().textContent = t("skaldCreating");
+        await api(`/invoices/${id}/dunning`, { method: "POST", body: JSON.stringify({ stage }) });
+        openInvoice(id);
+      } catch (err) {
+        statusEl().textContent = err.message;
+      }
+    });
     document.getElementById("skaldCredit")?.addEventListener("click", async () => {
       if (!confirm(t("skaldConfirmStorno").replace("{number}", inv.number || ""))) return;
       try {
@@ -1039,6 +1140,121 @@
     if (p.includes("mac")) return t("revealFinder");
     if (p.includes("win")) return t("revealExplorer");
     return t("revealFileManager");
+  }
+
+  function invoiceSendFlagChecked(inv) {
+    return inv?.send_email === true;
+  }
+
+  function invoiceAllowsEmail(inv) {
+    if (!inv || inv.status === "draft" || inv.status === "cancelled" || !inv.artifacts?.pdf) return false;
+    if (inv.send_email === true) return true;
+    if (inv.send_email === false) return false;
+    return true;
+  }
+
+  function closeSendDialog() {
+    document.getElementById("skaldSendDialog")?.remove();
+  }
+
+  async function openSendDialog(inv) {
+    closeSendDialog();
+    let mail;
+    try {
+      mail = await api(`/invoices/${inv.id}/mail`);
+    } catch (err) {
+      statusElSafe(err.message);
+      return;
+    }
+    const smtpOk = !!mail.smtp_configured;
+    const attachments = (mail.attachments || [])
+      .map((a) => {
+        const kind = a.kind === "xml" ? "xml" : "pdf";
+        return `<li><a href="/api/skald/invoices/${esc(inv.id)}/download/${kind}" target="_blank">${esc(a.name)}</a></li>`;
+      })
+      .join("");
+    const backdrop = document.createElement("div");
+    backdrop.id = "skaldSendDialog";
+    backdrop.className = "skald-dialog-backdrop";
+    backdrop.innerHTML = `
+      <div class="skald-dialog skald-dialog-send" role="dialog" aria-modal="true" aria-labelledby="skaldSendTitle">
+        <h3 id="skaldSendTitle">${esc(t("skaldSendDialogTitle"))}</h3>
+        <p class="meta">${esc(smtpOk ? t("skaldSendHint") : t("skaldSmtpHint"))}</p>
+        <label class="skald-field">
+          <span>${esc(t("skaldSendTo"))}</span>
+          <input id="skaldSendTo" type="email" value="${esc(mail.to || "")}" autocomplete="email" />
+        </label>
+        <label class="skald-field">
+          <span>${esc(t("skaldSendSubject"))}</span>
+          <input id="skaldSendSubject" type="text" value="${esc(mail.subject || "")}" />
+        </label>
+        <label class="skald-field">
+          <span>${esc(t("skaldSendBody"))}</span>
+          <textarea id="skaldSendBody" rows="8">${esc(mail.body || "")}</textarea>
+        </label>
+        <div class="skald-field">
+          <span>${esc(t("skaldSendAttachments"))}</span>
+          <ul class="skald-send-attachments">${attachments || `<li>${esc(t("skaldSendNoAttachments"))}</li>`}</ul>
+        </div>
+        <p class="meta skald-dialog-error" id="skaldSendError" hidden></p>
+        <div class="skald-dialog-actions">
+          <button type="button" class="btn" id="skaldSendCancel">${esc(t("skaldPaymentCancel"))}</button>
+          <button type="button" class="btn btn-primary" id="skaldSendConfirm" ${smtpOk ? "" : "disabled"}>${esc(t("skaldSendConfirm"))}</button>
+        </div>
+      </div>`;
+    document.body.appendChild(backdrop);
+    const toEl = document.getElementById("skaldSendTo");
+    const subjectEl = document.getElementById("skaldSendSubject");
+    const bodyEl = document.getElementById("skaldSendBody");
+    const errEl = document.getElementById("skaldSendError");
+    toEl?.focus();
+    toEl?.select();
+    backdrop.addEventListener("click", (ev) => {
+      if (ev.target === backdrop) closeSendDialog();
+    });
+    document.getElementById("skaldSendCancel")?.addEventListener("click", closeSendDialog);
+    const submitSend = async () => {
+      const to = String(toEl?.value || "").trim();
+      if (!to) {
+        if (errEl) {
+          errEl.hidden = false;
+          errEl.textContent = t("skaldSendNeedEmail");
+        }
+        return;
+      }
+      const btn = document.getElementById("skaldSendConfirm");
+      if (btn) btn.disabled = true;
+      try {
+        await api(`/invoices/${inv.id}/send`, {
+          method: "POST",
+          body: JSON.stringify({
+            to,
+            subject: String(subjectEl?.value || "").trim(),
+            body: String(bodyEl?.value || ""),
+          }),
+        });
+        closeSendDialog();
+        openInvoice(inv.id);
+      } catch (err) {
+        if (errEl) {
+          errEl.hidden = false;
+          errEl.textContent = err.message || String(err);
+        }
+        if (btn) btn.disabled = !smtpOk ? true : false;
+      }
+    };
+    document.getElementById("skaldSendConfirm")?.addEventListener("click", submitSend);
+    backdrop.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        closeSendDialog();
+      }
+    });
+  }
+
+  function statusElSafe(msg) {
+    const el = document.getElementById("skaldEditorStatus");
+    if (el) el.textContent = msg || "";
   }
 
   function closePaymentDialog() {
@@ -1463,6 +1679,13 @@
           placeholder: t("skaldPaymentDaysDefault"),
           hint: t("skaldPaymentDaysCustomerHint"),
         })}
+        <label class="skald-field"><span>${esc(t("skaldField_invoice_email"))}</span>
+          <input id="sc_invoice_email" value="${esc(c.invoice_email || "")}" /></label>
+        <label class="skald-field"><span>${esc(t("skaldField_invoice_mail_subject"))}</span>
+          <input id="sc_invoice_mail_subject" value="${esc(c.invoice_mail_subject || "")}" placeholder="${esc(t("skaldInvoiceMailSubjectPlaceholder"))}" /></label>
+        <label class="skald-field"><span>${esc(t("skaldField_invoice_mail_body"))}</span>
+          <textarea id="sc_invoice_mail_body" rows="5" placeholder="${esc(t("skaldInvoiceMailBodyPlaceholder"))}">${esc(c.invoice_mail_body || "")}</textarea></label>
+        <p class="meta">${esc(t("skaldInvoiceMailVarsHint"))}</p>
         <label class="skald-field"><span>${esc(t("skaldNotes"))}</span>
           <textarea id="sc_notes" rows="2">${esc(c.notes || "")}</textarea></label>
         <div class="drawer-actions">
@@ -1478,6 +1701,9 @@
       const body = {
         id: id || "",
         payment_terms_days: Number(document.getElementById("sc_payment_terms_days")?.value || 0),
+        invoice_email: document.getElementById("sc_invoice_email")?.value || "",
+        invoice_mail_subject: document.getElementById("sc_invoice_mail_subject")?.value || "",
+        invoice_mail_body: document.getElementById("sc_invoice_mail_body")?.value || "",
         notes: document.getElementById("sc_notes")?.value || "",
       };
       for (const k of custFields) {
