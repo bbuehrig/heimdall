@@ -888,6 +888,20 @@ func (s *Service) Approve(id string) (Invoice, error) {
 		}
 		inv.Kind = firstNonEmpty(inv.Kind, "Storno")
 		inv.Note = firstNonEmpty(inv.Note, fmt.Sprintf("Storno zu %s", base))
+	} else if inv.Replaces != "" {
+		orig, err := s.store.GetInvoice(inv.Replaces)
+		if err != nil {
+			return Invoice{}, err
+		}
+		if orig.Status != StatusCancelled {
+			return Invoice{}, fmt.Errorf("%w: replaced invoice is not cancelled", ErrValidation)
+		}
+		number, err = s.nextReplacementNumber(orig.Number)
+		if err != nil {
+			return Invoice{}, err
+		}
+		inv.Kind = firstNonEmpty(inv.Kind, "Rechnung")
+		inv.Note = firstNonEmpty(inv.Note, fmt.Sprintf("Ersatz zu %s", orig.Number))
 	} else {
 		var err error
 		number, _, err = s.store.allocateNumber(year)

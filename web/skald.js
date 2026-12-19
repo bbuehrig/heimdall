@@ -383,9 +383,12 @@
         ? `<button type="button" class="btn" id="skaldMarkPaid">${esc(t("skaldMarkPaid"))}</button>`
         : "";
     const dunningBtns = canSettle ? invoiceDunningCreateHTML(inv) : "";
+    const canReplace = inv.status === "cancelled" && !invoiceIsStorno(inv);
     const correctBtns = canSettle
       ? `<button type="button" class="btn" id="skaldCredit">${esc(t("skaldCreditNote"))}</button>`
-      : "";
+      : canReplace
+        ? `<button type="button" class="btn" id="skaldReplace">${esc(t("skaldReplacement"))}</button>`
+        : "";
     const flow = [
       editorActionGroupHTML(t("skaldActionGroupSend"), sendBtns),
       editorActionGroupHTML(t("skaldActionGroupPayment"), paymentBtns),
@@ -831,8 +834,12 @@
               </div>
               ${projectBudget ? `<div class="skald-project-budget-panel">${budgetBarHTML(projectBudget)}</div>` : ""}
               ${
-                inv.credit_of || (inv.kind && inv.kind !== "Rechnung")
-                  ? `<p class="meta">${esc(inv.kind || t("skaldCreditNote"))}${inv.note && inv.credit_of ? " — " + esc(inv.note.split("\n")[0]) : ""}</p>`
+                inv.credit_of || inv.replaces || (inv.kind && inv.kind !== "Rechnung")
+                  ? `<p class="meta">${esc(
+                      inv.replaces
+                        ? t("skaldReplacementOf")
+                        : inv.kind || t("skaldCreditNote")
+                    )}${inv.note ? " — " + esc(inv.note.split("\n")[0]) : ""}</p>`
                   : ""
               }
               <label class="skald-field"><span>${esc(t("skaldSubject"))}</span>
@@ -1117,6 +1124,16 @@
         statusEl().textContent = t("skaldCreating");
         await api(`/invoices/${id}/dunning`, { method: "POST", body: JSON.stringify({ stage }) });
         openInvoice(id);
+      } catch (err) {
+        statusEl().textContent = err.message;
+      }
+    });
+    document.getElementById("skaldReplace")?.addEventListener("click", async () => {
+      if (!confirm(t("skaldConfirmReplacement").replace("{number}", inv.number || ""))) return;
+      try {
+        statusEl().textContent = t("skaldCreating");
+        const replacement = await api(`/invoices/${id}/replacement`, { method: "POST", body: "{}" });
+        openInvoice(replacement.id);
       } catch (err) {
         statusEl().textContent = err.message;
       }

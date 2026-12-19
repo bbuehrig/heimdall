@@ -374,6 +374,9 @@ def main() -> None:
             "city": "Hamburg",
             "country_code": "DE",
             "email": "einkauf@contoso.example",
+            "invoice_email": "rechnung@contoso.example",
+            "invoice_mail_subject": "Rechnung {{invoice_number}} für {{period}}",
+            "invoice_mail_body": "Guten Tag {{customer_name}},\n\nanbei die Rechnung {{invoice_number}} für {{period}}.\n\nMit freundlichen Grüßen\n{{seller_name}}\n",
             "vat_id": "DE987654321",
             "payment_terms_days": 14,
             "created_at": now.isoformat().replace("+00:00", "Z"),
@@ -475,6 +478,7 @@ def main() -> None:
             "due_date": (now + timedelta(days=14)).strftime("%Y-%m-%d"),
             "payment_terms_days": 14,
             "subject": "Website Redesign — März",
+            "send_email": True,
             "lines": [
                 {
                     "article_id": art_svc,

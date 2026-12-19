@@ -511,6 +511,14 @@ func Mount(r chi.Router, svc *Service) {
 		w.Header().Set("Content-Disposition", "inline; filename=\"preview.pdf\"")
 		_, _ = w.Write(pdf)
 	})
+	r.Post("/invoices/{id}/replacement", func(w http.ResponseWriter, req *http.Request) {
+		out, err := svc.CreateReplacement(chi.URLParam(req, "id"))
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, out)
+	})
 	r.Post("/invoices/{id}/credit-note", func(w http.ResponseWriter, req *http.Request) {
 		out, err := svc.CreateCreditNote(chi.URLParam(req, "id"))
 		if err != nil {

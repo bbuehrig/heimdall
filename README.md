@@ -49,7 +49,7 @@ Keep CHANGELOG, README, and both guides updated together when behaviour changes.
 
 ### SKALD — outbound invoicing
 
-SKALD is the composing counterpart to HUGINN’s inbound analysis: customers, line items, tax, PDF/A layout, and structured e-invoices. Approved invoices are immutable (GoBD-oriented); corrections use credit notes. Master data lives under `.heimdall/skald/`.
+SKALD is the composing counterpart to HUGINN’s inbound analysis: customers, line items, tax, PDF/A layout, and structured e-invoices. Approved invoices are immutable (GoBD-oriented); corrections use storno. Master data lives under `.heimdall/skald/`.
 
 | Function | Description |
 |----------|-------------|
@@ -62,8 +62,8 @@ SKALD is the composing counterpart to HUGINN’s inbound analysis: customers, li
 | Zeiten / Projekte | Tasks with timer; bill unbilled time; project budgets; optional project payment terms |
 | PDF/A + ZUGFeRD | Human-readable PDF/A-3 with embedded CII |
 | E-Rechnung XML | Same CII extracted beside the PDF for pure XRechnung exchange |
-| Versand | Download always. Optional per-invoice e-mail compose (customer templates with variables); global SMTP under Settings → E-mail |
-| Statusverwaltung | Draft → approved → paid (partial payments) / cancelled; overdue from the due date |
+| Versand | Download always. Optional **Send by e-mail** on the draft. After approve the compose dialog opens with recipient, subject, text, and PDF/A + XML. Send mails; Cancel discards. Customer templates use variables such as `{{invoice_number}}` and `{{period}}`. Global SMTP under Settings → E-mail |
+| Statusverwaltung | Draft → approved → sent / paid (partial payments) / cancelled. Overdue from the due date. Storno `{number}-S` cancels the original. Replacement invoice `{number}-2` after storno |
 | Mahnwesen | Overdue invoices: Zahlungserinnerung, then 1. Mahnung, then 2. Mahnung as own PDFs |
 
 UI: side-nav **Rechnungen / Invoices**. Config: `skald` in [`config.example.yaml`](./config.example.yaml).
@@ -84,7 +84,7 @@ to the browser locale (`fr-BE`/`nl-BE` → French/Dutch).
 | **Ordner → Spalten** | Miller columns along the path (context without a full tree) |
 | **Ordner → Neueste** | Chronological file list (active documents only) |
 | **Archiv** | Shelved documents; archive moves the file under `Archiv/`; rules by age+type (`muninn.archive_rules`, optional auto) |
-| **Rechnungen** | SKALD: invoices, time/tasks, projects, customers, articles; draft/approve; PDF/A+XML; e-mail compose; list filters, overdue work list, and dunning PDFs |
+| **Rechnungen** | SKALD: invoices, time/tasks, projects, customers, articles; draft/approve; PDF/A+XML; e-mail compose; list filters, overdue work list, dunning PDFs; storno and replacement invoice |
 | **Suche** | Header search (MUNINN FTS5 + SKALD entities when Everywhere); type chips **above** the field; optional folder scope; `archived:yes` |
 | **Einstellungen** | Language; Archive rules; E-mail (global SMTP); Invoicing (seller, layout, number series, output folder, CSV) |
 | **Hilfe** | Embedded handbook; opens at the section for the current view |
@@ -407,8 +407,8 @@ Workflow: `.github/workflows/ci.yml`
 
 ```bash
 # after updating CHANGELOG.md + internal/version/version.go
-git tag v0.4.0
-git push origin v0.4.0
+git tag v0.4.1
+git push origin v0.4.1
 ```
 
 ## Config

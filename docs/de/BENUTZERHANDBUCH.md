@@ -144,15 +144,18 @@ Einstellungen: Absender, Layout, Nummernkreise, Ausgabeordner unter **Einstellun
 ```text
 Entwurf  →  Freigeben  →  (optional bezahlt / Teilzahlung)
                 │
-                └─→ Gutschrift / Storno  (Original wird storniert)
+                ├─→ Per E-Mail   (optional, nach Prüfung senden)
+                └─→ Stornieren   (Original storniert, Storno `{Nummer}-S`)
+                                      └─→ Ersatzrechnung `{Nummer}-2`
 ```
 
 | Status | Bedeutung |
 |--------|-----------|
 | Entwurf | Editierbar; PDF-Vorschau mit Wasserzeichen |
 | Freigegeben | Nummer vergeben; PDF/A + XML geschrieben; **unveränderlich** |
+| Versendet | Nach erfolgreichem Mailversand |
 | Bezahlt | Über „Zahlung erfassen“ (auch Teilbeträge) |
-| Storniert | Über Gutschrift |
+| Storniert | Über **Stornieren**; dazu entsteht Storno `{Nummer}-S` |
 
 ### 4.3 Icons in Listen — Übersicht
 
@@ -166,7 +169,7 @@ Listen (Rechnungen, Kunden, Projekte, Artikel, Zeiten) nutzen **einheitliche Ico
 | Dokument mit Haken · **frei** | Freigegeben |
 | Papierflieger · **vers.** | Versendet |
 | Kreis mit Haken · **bezahlt** | Bezahlt |
-| Kreis mit Kreuz · **storno** | Storniert / Gutschrift |
+| Kreis mit Kreuz · **storno** | Storniert / Storno |
 | Warndreieck · **fällig** | Überfällig (unter dem Status, wenn Fälligkeit überschritten) |
 
 **Aktionen (rechte Spalte in Listen)**
@@ -188,7 +191,7 @@ Die Rechnungsliste lässt sich filtern: **Alle · Entwurf · Offen · überfäll
 
 ### 4.4 Kunden, Artikel, Projekte
 
-Tab **Kunden** → **Neuer Kunde**. Pflicht: Name und sinnvolle Adresse/E-Mail für XRechnung. Zahlungsziel ist optional (leer = 7 Tage). Optional: Rechnungsempfänger, Betreff und Mailtext mit Variablen wie `{{invoice_number}}` und `{{period}}`.
+Tab **Kunden** → **Neuer Kunde**. Pflicht: Name und sinnvolle Adresse/E-Mail für XRechnung. Zahlungsziel ist optional (leer = 7 Tage). Für den Mailversand optional: **Rechnungsempfänger E-Mail**, **Betreff der Rechnungsmail** und **Text der Rechnungsmail**. Variablen stehen unter [4.8 Rechnungsmail](#48-rechnungsmail).
 
 ![Kunden](../images/11-skald-customers.png)
 
@@ -238,12 +241,46 @@ Die Aktionen stehen in Gruppen: **Dokument**, **Versand**, **Zahlung**, **Mahnwe
 |--------|-----------|
 | Im Finder/Explorer zeigen | PDF am Speicherort |
 | PDF/A laden | Download |
-| Per E-Mail | Nur wenn am Entwurf gesetzt: Dialog mit Empfänger, Betreff, Text und Anhängen. Senden verschickt; Abbrechen verwirft. SMTP unter **Einstellungen → E-Mail**; sonst Download |
+| Per E-Mail | Nur wenn am Entwurf gesetzt: Dialog mit Empfänger, Betreff, Text und Anhängen. Siehe [4.8](#48-rechnungsmail) |
 | Zahlung erfassen | Betrag; Teilzahlung möglich |
 | Zahlungserinnerung / 1. Mahnung / 2. Mahnung | Nur bei überfälliger Rechnung mit offenem Betrag, in dieser Reihenfolge. Eigenes PDF im Ausgabeordner. Neue Frist: 7 Tage. Die Rechnungs-PDF bleibt unverändert. Nichts wird automatisch versendet. |
-| Gutschrift | Storno `{Nummer}-S` |
+| Stornieren | Storno `{Nummer}-S`. Siehe [4.9](#49-stornieren) |
+| Ersatzrechnung | Nur bei stornierter Rechnung. Siehe [4.10](#410-ersatzrechnung) |
 
-Korrekturen nur über Gutschrift, nicht durch Editieren der freigegebenen Rechnung.
+Korrekturen laufen über **Stornieren**. Die freigegebene Rechnung bleibt unverändert. Nach dem Storno kannst du eine Ersatzrechnung anlegen.
+
+### 4.8 Rechnungsmail
+
+SMTP steht unter **Einstellungen → E-Mail**: Host, Port, Benutzer, Passwort, Absender-Adresse und optionaler Absendername. Die Absender-Adresse muss eine E-Mail-Adresse sein. Ohne SMTP bleiben Download von PDF/A und XML möglich.
+
+Am Kunden hinterlegst du optional:
+
+- **Rechnungsempfänger E-Mail** — sonst gilt Ansprechpartner- oder Kunden-E-Mail
+- **Betreff der Rechnungsmail** und **Text der Rechnungsmail**
+
+Leerer Betreff oder Text nutzt die Vorlage `Rechnung {{invoice_number}}` bzw. den Standardtext mit Rechnungsdatum, Fälligkeit und Betrag. Variablen:
+
+`{{customer_name}}`, `{{invoice_number}}`, `{{issue_date}}`, `{{due_date}}`, `{{period}}`, `{{period_start}}`, `{{period_end}}`, `{{gross}}`, `{{net}}`, `{{currency}}`, `{{subject}}`, `{{seller_name}}`
+
+`{{period}}` wird bei gleichem Monat zu z. B. `Oktober 2026`.
+
+Am Entwurf setzt du **Per E-Mail**. Nach **Freigeben** öffnet sich **Rechnung senden** mit Empfänger, Betreff, Text sowie PDF/A und XRechnung-XML. Du kannst Empfänger, Betreff und Text noch ändern. **Senden** verschickt die Mail und setzt den Status auf **versendet**. **Abbrechen** schließt den Dialog; die freigegebene Rechnung bleibt. Später öffnet **Per E-Mail** in der Gruppe **Versand** denselben Dialog erneut. Stornierte Rechnungen und Entwürfe ohne Freigabe lassen sich nicht mailen.
+
+### 4.9 Stornieren
+
+Freigegebene, versendete oder bezahlte Rechnungen stornierst du unter **Korrektur** mit **Stornieren**. Heimdall fragt nach und erzeugt dann Storno `{Nummer}-S` mit negativen Mengen. Das Original wird **storniert** und bleibt mit seiner PDF/A und XML erhalten. Die zugehörigen Zeiteinträge werden wieder offen. Entwürfe löschst du; eine Storno-Rechnung selbst lässt sich nicht stornieren. Der Vorgang lässt sich nicht rückgängig machen.
+
+Stornierte Rechnungen findest du über den Filter **storniert**.
+
+### 4.10 Ersatzrechnung
+
+Nach dem Storno erscheint an der stornierten Originalrechnung unter **Korrektur** der Button **Ersatzrechnung**. Er legt einen Entwurf an, falls noch keiner offen ist:
+
+- Positionen, Zeiten, Betreff, Leistungszeitraum und Zahlungsziel kommen vom Original
+- Rechnungsdatum ist heute; Hinweis `Ersatz zu {Nummer}`
+- **Per E-Mail** ist aus; du kannst den Entwurf korrigieren
+
+**Freigeben** vergibt `{Nummer}-2`, danach den nächsten freien Suffix (`-3`, …). Der normale Nummernkreis bleibt unberührt. Gibt es schon einen offenen Ersatz-Entwurf oder eine noch gültige Ersatzrechnung, öffnet der Button diese Rechnung. Nach erneutem Storno der Ersatzrechnung entsteht der nächste Suffix. Eine Storno-Rechnung selbst bekommt keine Ersatzrechnung.
 
 ---
 

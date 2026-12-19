@@ -4,6 +4,18 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versioning follows [Semantic Versioning](https://semver.org/).
 Current version: see `internal/version/version.go`.
 
+### 0.4.1 – SKALD replacement invoice
+
+- **Replacement invoice**
+  - After storno, a cancelled invoice can open an editable draft. Approve
+    assigns `{number}-2` (or the next free suffix) without using the regular
+    number series. Lines and unlocked time entries come from the original.
+    An open draft or still-active replacement is reused.
+- **Documentation**
+  - EN/DE handbooks and README: invoice e-mail (customer templates, compose
+    dialog, SMTP), cancelling with storno `{number}-S`, and replacement
+    invoice `{number}-2`. Handbook screenshots refreshed.
+
 ### 0.4.0 – SKALD e-mail, SMTP settings, and dunning
 
 - **Invoice e-mail**

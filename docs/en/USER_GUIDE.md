@@ -144,15 +144,18 @@ Settings: seller, layout, number series, output folder under **Settings → Invo
 ```text
 Draft  →  Approve  →  (optional paid / partial payment)
               │
-              └─→ Credit note / void  (original cancelled)
+              ├─→ Send e-mail   (optional, after review)
+              └─→ Cancel        (original cancelled, storno `{Number}-S`)
+                                    └─→ Replacement invoice `{Number}-2`
 ```
 
 | Status | Meaning |
 |--------|---------|
 | Draft | Editable; PDF preview with watermark |
 | Approved | Number allocated; PDF/A + XML written; **immutable** |
+| Sent | After a successful e-mail |
 | Paid | Via “Record payment” (partial amounts allowed) |
-| Cancelled | Via credit note |
+| Cancelled | Via **Create storno**; storno `{Number}-S` is created |
 
 ### 4.3 Icons in lists — overview
 
@@ -166,7 +169,7 @@ Lists (invoices, customers, projects, items, time) use **the same icon buttons**
 | Document with check · **OK** | Approved |
 | Paper plane · **Sent** | Sent |
 | Circle with check · **Paid** | Paid |
-| Circle with X · **Void** | Cancelled / credit note |
+| Circle with X · **Void** | Cancelled / storno |
 | Warning triangle · **Due** | Overdue (below status when past due date) |
 
 **Actions (right column in lists)**
@@ -188,7 +191,7 @@ The invoice list can be filtered: **All · Draft · Open · Overdue · Paid · C
 
 ### 4.4 Customers, items, projects
 
-Tab **Customers** → **New customer**. Required: name and a sensible address/email for XRechnung. Payment terms are optional (empty = 7 days). Optional: invoice recipient, subject, and mail text with variables such as `{{invoice_number}}` and `{{period}}`.
+Tab **Customers** → **New customer**. Required: name and a sensible address/email for XRechnung. Payment terms are optional (empty = 7 days). For mailing, optional: **Invoice e-mail recipient**, **Invoice e-mail subject**, and **Invoice e-mail text**. Variables are listed under [4.8 Invoice e-mail](#48-invoice-e-mail).
 
 ![Customers](../images/11-skald-customers.png)
 
@@ -238,12 +241,46 @@ Actions are grouped: **Document**, **Send**, **Payment**, **Dunning**, **Correct
 |--------|---------|
 | Reveal in Finder/Explorer | PDF on disk |
 | Download PDF/A | Download |
-| Send e-mail | Only if set on the draft: dialog with recipient, subject, text, and attachments. Send mails; Cancel discards. SMTP under **Settings → E-mail**; otherwise download |
+| Send e-mail | Only if set on the draft: dialog with recipient, subject, text, and attachments. See [4.8](#48-invoice-e-mail) |
 | Record payment | Amount; partial OK |
 | Payment reminder / 1st reminder / 2nd reminder | Only for an overdue invoice with an open amount, in that order. Own PDF in the output folder. New deadline: 7 days. The invoice PDF stays unchanged. Nothing is sent automatically. |
-| Credit note | Void `{Number}-S` |
+| Create storno | Storno `{Number}-S`. See [4.9](#49-cancelling) |
+| Replacement invoice | Only for a cancelled invoice. See [4.10](#410-replacement-invoice) |
 
-Corrections only via credit note — not by editing an approved invoice.
+Corrections go through **Create storno**. The approved invoice stays unchanged. After storno you can create a replacement invoice.
+
+### 4.8 Invoice e-mail
+
+SMTP lives under **Settings → E-mail**: host, port, user, password, from address, and optional from name. The from address must be an e-mail address. Without SMTP you can still download PDF/A and XML.
+
+On the customer you can store:
+
+- **Invoice e-mail recipient** — otherwise contact or customer e-mail is used
+- **Invoice e-mail subject** and **Invoice e-mail text**
+
+Empty subject or text uses `Rechnung {{invoice_number}}` or the default body with issue date, due date, and amount. Variables:
+
+`{{customer_name}}`, `{{invoice_number}}`, `{{issue_date}}`, `{{due_date}}`, `{{period}}`, `{{period_start}}`, `{{period_end}}`, `{{gross}}`, `{{net}}`, `{{currency}}`, `{{subject}}`, `{{seller_name}}`
+
+`{{period}}` becomes e.g. `Oktober 2026` when start and end fall in the same month.
+
+On the draft, tick **Send by e-mail**. After **Approve**, **Send invoice** opens with recipient, subject, text, and PDF/A plus XRechnung XML. You can still edit recipient, subject, and text. **Send** mails the invoice and sets the status to **sent**. **Cancel** closes the dialog; the approved invoice stays. Later, **Send e-mail** in the **Send** group opens the same dialog again. Drafts and cancelled invoices cannot be mailed.
+
+### 4.9 Cancelling
+
+Approved, sent, or paid invoices are cancelled under **Correction** with **Create storno**. Heimdall asks for confirmation, then creates storno `{Number}-S` with negative quantities. The original becomes **cancelled** and keeps its PDF/A and XML. Related time entries become open again. Delete drafts instead; a storno invoice itself cannot be cancelled. The action cannot be undone.
+
+Cancelled invoices appear under the **Cancelled** filter.
+
+### 4.10 Replacement invoice
+
+After storno, the cancelled original shows **Replacement invoice** under **Correction**. It opens a draft when none is already open:
+
+- Lines, time entries, subject, service period, and payment terms come from the original
+- Issue date is today; note `Ersatz zu {Number}`
+- **Send by e-mail** is off; you can edit the draft
+
+**Approve** assigns `{Number}-2`, then the next free suffix (`-3`, …). The regular number series stays untouched. If an open replacement draft or a still-active replacement exists, the button opens that invoice. After storno of the replacement, the next suffix is used. A storno invoice itself has no replacement invoice.
 
 ---
 
