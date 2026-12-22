@@ -44,10 +44,10 @@ func (k *KronkProvider) TextModel() string   { return k.textModel }
 func (k *KronkProvider) VisionModel() string { return k.visionModel }
 
 type kronkChatRequest struct {
-	Model          string              `json:"model"`
-	Messages       []kronkChatMessage  `json:"messages"`
-	Temperature    float64             `json:"temperature"`
-	MaxTokens      int                 `json:"max_tokens,omitempty"`
+	Model          string               `json:"model"`
+	Messages       []kronkChatMessage   `json:"messages"`
+	Temperature    float64              `json:"temperature"`
+	MaxTokens      int                  `json:"max_tokens,omitempty"`
 	ResponseFormat *kronkResponseFormat `json:"response_format,omitempty"`
 }
 
@@ -61,9 +61,9 @@ type kronkChatMessage struct {
 }
 
 type kronkContentPart struct {
-	Type     string          `json:"type"`
-	Text     string          `json:"text,omitempty"`
-	ImageURL *kronkImageURL  `json:"image_url,omitempty"`
+	Type     string         `json:"type"`
+	Text     string         `json:"text,omitempty"`
+	ImageURL *kronkImageURL `json:"image_url,omitempty"`
 }
 
 type kronkImageURL struct {
@@ -105,7 +105,11 @@ func (k *KronkProvider) AnalyzeText(ctx context.Context, req TextRequest) (strin
 	if req.Body != "" {
 		prompt = prompt + "\n\n--- DOCUMENT TEXT ---\n" + req.Body
 	}
-	return k.chat(ctx, k.textModel, kronkChatMessage{Role: "user", Content: prompt}, 768, true)
+	maxTokens := req.MaxTokens
+	if maxTokens <= 0 {
+		maxTokens = 768
+	}
+	return k.chat(ctx, k.textModel, kronkChatMessage{Role: "user", Content: prompt}, maxTokens, true)
 }
 
 func (k *KronkProvider) chat(ctx context.Context, model string, msg kronkChatMessage, maxTokens int, wantJSON bool) (string, error) {

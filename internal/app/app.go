@@ -22,6 +22,7 @@ import (
 	"heimdall/internal/huginn"
 	"heimdall/internal/muninn"
 	"heimdall/internal/osopen"
+	"heimdall/internal/post"
 	"heimdall/internal/skald"
 	"heimdall/internal/storage"
 	"heimdall/internal/vakt"
@@ -36,6 +37,7 @@ type App struct {
 	huginn     *huginn.Analyzer
 	muninn     *muninn.Service
 	skald      *skald.Service
+	post       *post.Service
 	server     *http.Server
 	staticFS   fs.FS
 	docsFS     fs.FS
@@ -123,6 +125,15 @@ func New(cfg core.Config, log *slog.Logger, staticFS, docsFS fs.FS) (*App, error
 		}
 	}
 
+	postSvc, err := post.New(store.MetaRoot(), store.Root(), log)
+	if err != nil {
+		return nil, fmt.Errorf("post: %w", err)
+	}
+	if cfg.Huginn.Enabled && analyzer != nil {
+		postSvc.SetAnalyzer(post.HuginnAnalyze(analyzer.Provider()))
+		postSvc.SetHold(analyzer.Hold)
+	}
+
 	a := &App{
 		cfg:      cfg,
 		log:      log,
@@ -131,6 +142,7 @@ func New(cfg core.Config, log *slog.Logger, staticFS, docsFS fs.FS) (*App, error
 		huginn:   analyzer,
 		muninn:   search,
 		skald:    skaldSvc,
+		post:     postSvc,
 		staticFS: staticFS,
 		docsFS:   docsFS,
 	}
@@ -373,6 +385,9 @@ func (a *App) Run(ctx context.Context) error {
 		MountSkald: func(r chi.Router) {
 			skald.Mount(r, a.skald)
 		},
+		MountPost: func(r chi.Router) {
+			post.Mount(r, a.post)
+		},
 		HealthExtra: func() map[string]any {
 			indexed, _ := a.muninn.Count()
 			active, pending, done, total := a.huginn.Stats()
@@ -422,6 +437,9 @@ func (a *App) Run(ctx context.Context) error {
 	}
 
 	go a.runAutoArchive(ctx)
+	if a.post != nil {
+		a.post.Start(ctx)
+	}
 
 	errCh := make(chan error, 1)
 	go func() {

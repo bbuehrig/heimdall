@@ -63,7 +63,9 @@ type APIDeps struct {
 	// SaveSMTPSettings persists global SMTP settings.
 	SaveSMTPSettings func(body any) (any, error)
 	// MountSkald registers /api/skald/* routes on the given sub-router.
-	MountSkald  func(r chi.Router)
+	MountSkald func(r chi.Router)
+	// MountPost registers /api/post/* routes on the given sub-router.
+	MountPost   func(r chi.Router)
 	HealthExtra func() map[string]any
 	Static      fs.FS
 	// Docs is the embedded user-guide filesystem (English + German markdown).
@@ -475,6 +477,9 @@ func NewRouter(log *slog.Logger, deps APIDeps) http.Handler {
 
 	if deps.MountSkald != nil {
 		r.Route("/api/skald", deps.MountSkald)
+	}
+	if deps.MountPost != nil {
+		r.Route("/api/post", deps.MountPost)
 	}
 
 	if deps.Docs != nil {

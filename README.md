@@ -33,6 +33,7 @@ Keep CHANGELOG, README, and both guides updated together when behaviour changes.
 | **MUNINN** | Full-text search index (SQLite FTS5) + document archive (soft-flag + move to `Archiv/`) |
 | **BIFROST** | DATEV & integrations (planned) |
 | **SKALD** | Outbound invoicing: PDF/A ZUGFeRD + XRechnung XML |
+| **Post** | IMAP inbox: receipt confirmation list, mail rules, rule journal, green flag on filed rule mail |
 
 ### How the modules work together
 
@@ -45,7 +46,8 @@ Keep CHANGELOG, README, and both guides updated together when behaviour changes.
 3. **HUGINN** consumes ingest events: digital PDF text via Poppler, scans via Tesseract (vision LLM fallback), then classification/titles through a dedicated text model (Kronk OpenAI API or Ollama).
 4. **MUNINN** maintains a derived SQLite FTS5 index (`.heimdall/muninn/index.db`) for fast search at tens of thousands of documents; incremental sync on startup, updated on ingest/analyze/delete. Plain text is extracted once onto the sidecar and reused for index + classification.
 5. **SKALD** creates outbound invoices (PDF/A ZUGFeRD + XRechnung XML), writes them under `Ausgangsrechnungen/` (or `skald.output_dir`) so VAKT versions them like any other document; master data lives under `.heimdall/skald/`.
-6. **BIFROST** (planned) exports/integrations (DATEV, …).
+6. **Post** fetches configured IMAP inboxes, lists AI-recognized receipts for confirmation, applies mail rules, and journals the actions.
+7. **BIFROST** (planned) exports/integrations (DATEV, …).
 
 ### SKALD — outbound invoicing
 
@@ -84,9 +86,10 @@ to the browser locale (`fr-BE`/`nl-BE` → French/Dutch).
 | **Ordner → Spalten** | Miller columns along the path (context without a full tree) |
 | **Ordner → Neueste** | Chronological file list (active documents only) |
 | **Archiv** | Shelved documents; archive moves the file under `Archiv/`; rules by age+type (`muninn.archive_rules`, optional auto) |
+| **Post** | IMAP inbox fetch; AI receipt and invoice list with yes/no filing; mail rules; journal of applied rules and confirmed receipts; green Apple Mail flag on filed rule mail |
 | **Rechnungen** | SKALD: invoices, time/tasks, projects, customers, articles; draft/approve; PDF/A+XML; e-mail compose; list filters, overdue work list, dunning PDFs; storno and replacement invoice |
 | **Suche** | Header search (MUNINN FTS5 + SKALD entities when Everywhere); type chips **above** the field; optional folder scope; `archived:yes` |
-| **Einstellungen** | Language; Archive rules; E-mail (global SMTP); Invoicing (seller, layout, number series, output folder, CSV) |
+| **Einstellungen** | Language; Archive rules; E-mail (SMTP and IMAP mailboxes); Invoicing (seller, layout, number series, output folder, CSV) |
 | **Hilfe** | Embedded handbook; opens at the section for the current view |
 | Status bar | Bottom right: online / version / model |
 | Search loading | Spinner + status text while the query is in flight |
@@ -346,6 +349,19 @@ Analysis / search text today:
 - `PUT /api/settings/archive` — save rules/auto-archive to `.heimdall/archive_settings.json`
 - `GET /api/settings/smtp` — global SMTP settings (password omitted)
 - `PUT /api/settings/smtp` — save SMTP to `.heimdall/smtp_settings.json`
+- `GET /api/post/settings` — IMAP ingest settings (passwords omitted)
+- `PUT /api/post/settings` — save IMAP settings to `.heimdall/imap_settings.json`
+- `GET /api/post/status` — mailbox fetch status
+- `GET /api/post/journal` — journal of applied mail rules
+- `POST /api/post/fetch` — fetch inbox mail now
+- `POST /api/post/rules/apply` — apply mail rules to the current inbox
+- `GET /api/post/receipts` — receipts waiting for confirmation
+- `GET /api/post/receipts/{id}` — pending receipt with mail text
+- `GET /api/post/receipts/{id}/file/{index}` — pending receipt attachment preview
+- `POST /api/post/receipts/{id}/confirm` — file a pending mail as a receipt and move it to IMAP folder Belege
+- `POST /api/post/receipts/{id}/reject` — leave a pending mail in the inbox
+- `POST /api/post/receipts/{id}/open` — open the pending mail in the default mail program
+- `POST /api/post/journal/{id}/open` — open a journal mail in the default mail program
 - `POST /api/huginn/reenrich` — re-apply enrich rules to all documents (no LLM)
 - `DELETE /api/documents/{id}`
 
@@ -360,6 +376,9 @@ Document types (`doc_type`): `invoice`, `receipt`, `contract`, `letter`, `email`
     docs/<doc-id>.json
     versions/<doc-id>/<timestamp>-<hash>.ext
     muninn/index.db          # derived FTS5 search index (MUNINN)
+    imap_settings.json       # IMAP mailboxes, folders, and mail rules
+    smtp_settings.json       # outbound SMTP
+    post/                    # pending receipts, journal, receipt training
 ```
 
 Point `watch.paths` at an absolute NAS folder to share documents across machines. Sidecars and versions live on the share; each Heimdall instance can analyze locally.
@@ -407,8 +426,8 @@ Workflow: `.github/workflows/ci.yml`
 
 ```bash
 # after updating CHANGELOG.md + internal/version/version.go
-git tag v0.4.1
-git push origin v0.4.1
+git tag v0.5.0
+git push origin v0.5.0
 ```
 
 ## Config

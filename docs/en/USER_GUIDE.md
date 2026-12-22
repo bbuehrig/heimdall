@@ -18,6 +18,7 @@ Heimdall is local-first: no cloud required. Bottom right, the **status bar** sho
 |------|---------|
 | **Folders** | Files: **Contents** / **Columns** / **Latest** (default: Contents) |
 | **Archive** | Shelved documents |
+| **Mail** | Receipt list and journal of mail rules |
 | **Invoices** | SKALD — outbound invoices, time, projects, customers, items |
 
 Header and left menu stay fixed; only the main pane scrolls.
@@ -44,6 +45,7 @@ Header and left menu stay fixed; only the main pane scrolls.
 4. Put files in the watched folder (often `./data`).
 5. Wait for the analysis progress bar if many files are new.
 6. Browse under **Folders**, or use **Latest** for newly arrived files.
+7. Optional: add IMAP mailboxes under **Settings → E-mail**.
 
 The browser remembers view, folder path, and search.
 
@@ -284,7 +286,23 @@ After storno, the cancelled original shows **Replacement invoice** under **Corre
 
 ---
 
-## 5. Search (header) {#help-search}
+## 5. Mail (IMAP) {#help-post}
+
+Under **Mail**, Heimdall fetches the inboxes of the configured IMAP mailboxes. Settings live under **Settings → E-mail**.
+
+Heimdall reads the inbox. Mail rules run first, then receipt detection. Under **Mail → Receipts** only mails appear that the AI recognizes as a receipt or invoice. Signature images, profiles, contracts, and intermediary mail stay out of that list and in the inbox unless a rule applies. The AI reads sender, subject, mail text, and PDF text. The green check and red cross train later recognition.
+
+Under **Mail → Receipts** you go through the candidates. You see the mail text (including HTML) and a PDF or image preview. The green check saves the files under `Mail/Belege/<year>/<month>/`, moves the mail to the IMAP folder **Belege**, and writes the action to the journal. The red cross leaves the mail in the inbox.
+
+The **journal** shows executed mail rules and confirmed receipts. Date, Mail, Rule/Result, and NAS sit side by side; Mail is the wide column. Rules run on fetch and through **Apply rules**, without calling the AI. A filing rule saves the mail on the NAS, sets a green flag in the inbox, and leaves the mail there. Apple Mail shows the green flag; a smart mailbox can filter on **Flag is green**. A delete rule moves the mail to the server IMAP trash / bin. A click on the subject opens the mail in the default mail program through the Message-ID.
+
+Heimdall does not file intermediary mail on its own. Add a rule, for example by domain or subject `Projektanfrage`, with the action **File on NAS**.
+
+Under **Settings → E-mail** you set the receipts folder, the IMAP folder **Belege**, the trash folder (empty or **Gelöscht** uses the server Trash/Bin), and the mail rules. A rule checks sender, domain, subject, and body. Save the settings after editing rules.
+
+---
+
+## 6. Search (header) {#help-search}
 
 The search field lives in the **header**; **type filters** sit above it.
 
@@ -298,13 +316,13 @@ The search field lives in the **header**; **type filters** sit above it.
 
 ---
 
-## 6. Settings {#help-settings}
+## 7. Settings {#help-settings}
 
 | Area | Content |
 |------|---------|
 | Language | UI language (top of the drawer) |
 | **Archive** | Auto-archive, interval, archive folder |
-| **E-mail** | Global SMTP (host, port, user, password, from address, optional from name) |
+| **E-mail** | SMTP for sending; IMAP mailboxes, receipts folder, IMAP folder Belege, trash, mail rules |
 | **Invoicing** | Seller, layout, numbers, folder & import |
 
 Separate number series for invoices, articles, and services.
@@ -313,7 +331,7 @@ Separate number series for invoices, articles, and services.
 
 ---
 
-## 7. Install and configuration
+## 8. Install and configuration
 
 Short overview. Details: root [`README.md`](../../README.md).
 

@@ -172,6 +172,217 @@ body {
   color: var(--muted);
 }
 
+.post-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0 0 0.85rem;
+}
+
+.post-status {
+  margin: 0 0 1rem;
+  padding-left: 1.1rem;
+}
+
+.post-journal {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+.post-journal table {
+  width: 100%;
+  max-width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.post-journal th,
+.post-journal td {
+  text-align: left;
+  vertical-align: top;
+  padding: 0.45rem 0.5rem;
+  border-bottom: 1px solid var(--line, #ddd);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.post-journal th:nth-child(1),
+.post-journal td:nth-child(1) { width: 7.2rem; }
+.post-journal th:nth-child(2),
+.post-journal td:nth-child(2) { width: 46%; }
+.post-journal th:nth-child(3),
+.post-journal td:nth-child(3) { width: 14rem; }
+.post-journal th:nth-child(4),
+.post-journal td:nth-child(4) { width: 22%; }
+
+.post-journal td:nth-child(2) .post-open-mail {
+  display: block;
+  max-width: 100%;
+  text-align: left;
+}
+
+.post-journal select {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.post-mail-from {
+  font-weight: 600;
+}
+
+.post-journal .meta {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: unset;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 960px) {
+  .post-journal table,
+  .post-journal thead,
+  .post-journal tbody,
+  .post-journal tr,
+  .post-journal th,
+  .post-journal td,
+  .post-journal th:nth-child(n),
+  .post-journal td:nth-child(n) {
+    display: block;
+    width: 100%;
+  }
+  .post-journal thead { display: none; }
+  .post-journal tr {
+    padding: 0.7rem 0;
+    border-bottom: 1px solid var(--line, #ddd);
+  }
+  .post-journal td {
+    border-bottom: none;
+    padding: 0.18rem 0;
+  }
+  .post-journal td::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.72rem;
+    color: var(--muted, #666);
+    margin-bottom: 0.08rem;
+  }
+  .post-journal select { width: auto; min-width: min(16rem, 100%); }
+}
+
+.post-mailbox {
+  margin: 0.75rem 0 1rem;
+  padding: 0.75rem 0 0;
+  border-top: 1px solid var(--line, #ddd);
+}
+
+.post-rule {
+  margin: 0.75rem 0 1rem;
+  padding: 0.75rem 0 0;
+  border-top: 1px solid var(--line, #ddd);
+}
+
+.post-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0 0 0.85rem;
+}
+
+.post-tabs .btn.is-active {
+  background: var(--ink, #152018);
+  color: var(--paper, #f3efe6);
+}
+
+.post-receipts {
+  display: grid;
+  grid-template-columns: minmax(14rem, 22rem) minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.post-receipt-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.post-receipt-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  text-align: left;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--line, #ddd);
+  background: transparent;
+  cursor: pointer;
+}
+
+.post-receipt-item.is-active {
+  border-color: var(--ink, #152018);
+}
+
+.post-receipt-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 18rem;
+  overflow: auto;
+  margin: 0.6rem 0;
+  font: inherit;
+}
+
+.post-receipt-html,
+.post-receipt-preview {
+  width: 100%;
+  min-height: 22rem;
+  border: 1px solid var(--line, #ddd);
+  background: #fff;
+}
+
+.post-receipt-html {
+  min-height: 16rem;
+  height: 22rem;
+}
+
+.post-receipt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin: 0 0 0.75rem;
+}
+
+.post-yes,
+.post-no {
+  width: 2.6rem;
+  height: 2.6rem;
+  border: 0;
+  border-radius: 999px;
+  color: #fff;
+  font-size: 1.35rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.post-yes { background: #1f8a46; }
+.post-no { background: #b42318; }
+
+.post-open-mail {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+@media (max-width: 960px) {
+  .post-receipts { grid-template-columns: 1fr; }
+}
+
 .skald-chrome {
   display: flex;
   flex-wrap: wrap;

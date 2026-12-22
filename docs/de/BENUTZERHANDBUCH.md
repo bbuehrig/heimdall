@@ -18,6 +18,7 @@ Heimdall ist lokal: keine Cloud-Pflicht. Rechts unten zeigt die **Statuszeile** 
 |-------|--------|
 | **Ordner** | Dateien: Modi **Inhalt** / **Spalten** / **Neueste** (Standard: Inhalt) |
 | **Archiv** | Abgelegte Dokumente |
+| **Post** | Belegliste und Journal der Mailregeln |
 | **Rechnungen** | SKALD — Ausgangsrechnungen, Zeiten, Projekte, Kunden, Artikel |
 
 Header und linkes Menü bleiben fest; nur der Hauptbereich scrollt.
@@ -44,6 +45,7 @@ Header und linkes Menü bleiben fest; nur der Hauptbereich scrollt.
 4. Dateien in den überwachten Ordner legen (oft `./data`).
 5. Analyse-Fortschritt in der Kopfzeile abwarten, wenn viele Dateien neu sind.
 6. Unter **Ordner** browseen oder **Neueste** für frisch angekommene Dateien.
+7. Optional: IMAP-Postfächer unter **Einstellungen → E-Mail** eintragen.
 
 Ansicht, Ordnerpfad und Suche merkt der Browser.
 
@@ -284,7 +286,23 @@ Nach dem Storno erscheint an der stornierten Originalrechnung unter **Korrektur*
 
 ---
 
-## 5. Suche (Kopfzeile) {#help-search}
+## 5. Post (IMAP) {#help-post}
+
+Unter **Post** holt Heimdall die Posteingänge der eingerichteten IMAP-Postfächer. Einstellungen unter **Einstellungen → E-Mail**.
+
+Heimdall liest den Posteingang. Zuerst laufen die Mailregeln, danach die Belegerkennung. Unter **Post → Belege** erscheinen nur Mails, die die KI als Beleg oder Rechnung erkennt. Signaturbilder, Profile, Verträge und Vermittlermails bleiben draußen und im Posteingang, außer eine Regel greift. Die KI liest Absender, Betreff, Mailtext und den Text im PDF. Der grüne Haken und das rote Kreuz trainieren die spätere Erkennung.
+
+Unter **Post → Belege** gehst du die Kandidaten durch. Du siehst den Mailtext (auch HTML) und eine PDF- oder Bildvorschau. Der grüne Haken speichert die Dateien unter `Mail/Belege/<Jahr>/<Monat>/`, verschiebt die Mail in den IMAP-Ordner **Belege** und schreibt den Vorgang ins Journal. Das rote Kreuz lässt die Mail im Posteingang.
+
+Das **Journal** zeigt ausgeführte Mailregeln und bestätigte Belege. Die Spalten sind Datum, Mail, Regel/Ergebnis und NAS; Mail ist die breite Spalte. Regeln greifen beim Abrufen und über **Regeln ausführen**, ohne KI. Eine Regel zum Ablegen speichert die Mail auf der NAS, setzt im Posteingang eine grüne Flagge und verschiebt die Mail nicht. In Apple Mail erscheint die grüne Flagge; ein intelligentes Postfach kann nach **Flagge ist grün** filtern. Eine Löschregel verschiebt die Mail in den Server-Papierkorb (IMAP Trash/Bin bzw. Gelöscht). Ein Klick auf den Betreff öffnet die Mail im Standard-Mailprogramm über die Message-ID.
+
+Vermittlermails legt Heimdall nicht automatisch ab. Dafür brauchst du eine Regel, zum Beispiel nach Domain oder Betreff `Projektanfrage`, mit Aktion **auf NAS ablegen**.
+
+Unter **Einstellungen → E-Mail** legst du den Belegordner, den IMAP-Ordner **Belege**, den Papierkorb (leer oder **Gelöscht** = Server-Trash) sowie die Mailregeln fest. Eine Regel prüft Absender, Domain, Betreff und Mailtext. Nach dem Bearbeiten die Einstellungen speichern.
+
+---
+
+## 6. Suche (Kopfzeile) {#help-search}
 
 Das Suchfeld sitzt dauerhaft in der **Kopfzeile**; **Typ-Filter** liegen darüber.
 
@@ -298,13 +316,13 @@ Das Suchfeld sitzt dauerhaft in der **Kopfzeile**; **Typ-Filter** liegen darübe
 
 ---
 
-## 6. Einstellungen {#help-settings}
+## 7. Einstellungen {#help-settings}
 
 | Bereich | Inhalt |
 |---------|--------|
 | Sprache | UI-Sprache (oben im Drawer) |
 | **Archiv** | Auto-Archiv, Intervall, Archiv-Ordner |
-| **E-Mail** | Globales SMTP (Host, Port, Benutzer, Passwort, Absender-Adresse, optionaler Absendername) |
+| **E-Mail** | SMTP zum Versenden; IMAP-Postfächer, Belegordner, IMAP-Ordner Belege, Papierkorb, Mailregeln |
 | **Rechnungen** | Absender, Layout, Nummern, Ordner & Import |
 
 Nummernkreise getrennt für Rechnungen, Artikel und Dienstleistungen.
@@ -313,7 +331,7 @@ Nummernkreise getrennt für Rechnungen, Artikel und Dienstleistungen.
 
 ---
 
-## 7. Installation und Konfiguration
+## 8. Installation und Konfiguration
 
 Kurzüberblick. Details: Root-[`README.md`](../../README.md).
 

@@ -32,6 +32,9 @@ type Analyzer struct {
 	batchMu    sync.Mutex
 	batchDone  int
 	batchTotal int
+
+	holdMu sync.Mutex
+	held   bool
 }
 
 func NewAnalyzer(cfg core.HuginnConfig, store *storage.Store, provider Provider, log *slog.Logger) *Analyzer {
@@ -55,6 +58,43 @@ func (a *Analyzer) notifySaved(id string) {
 }
 
 func (a *Analyzer) Name() string { return "huginn" }
+
+// Provider returns the configured LLM backend.
+func (a *Analyzer) Provider() Provider {
+	if a == nil {
+		return nil
+	}
+	return a.provider
+}
+
+// Hold pauses document analysis so mail classification can use the model.
+func (a *Analyzer) Hold(on bool) {
+	if a == nil {
+		return
+	}
+	a.holdMu.Lock()
+	a.held = on
+	a.holdMu.Unlock()
+}
+
+func (a *Analyzer) waitHold(ctx context.Context) {
+	if a == nil {
+		return
+	}
+	for {
+		a.holdMu.Lock()
+		held := a.held
+		a.holdMu.Unlock()
+		if !held {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(40 * time.Millisecond):
+		}
+	}
+}
 
 // Stats reports in-flight analyses, queue depth, and batch done/total for the progress UI.
 func (a *Analyzer) Stats() (active, pending, done, total int) {
@@ -296,6 +336,10 @@ type errNotFound struct{}
 func (errNotFound) Error() string { return "document not found" }
 
 func (a *Analyzer) analyzeDocument(ctx context.Context, doc *storage.Document) *storage.AnalysisResult {
+	a.waitHold(ctx)
+	if ctx.Err() != nil {
+		return &storage.AnalysisResult{Error: ctx.Err().Error()}
+	}
 	if _, loaded := a.inflight.LoadOrStore(doc.ID, struct{}{}); loaded {
 		a.log.Debug("skip duplicate analysis", "id", doc.ID)
 		if existing, err := a.store.Get(doc.ID); err == nil && existing != nil && existing.Analysis != nil {

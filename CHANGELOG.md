@@ -4,6 +4,36 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versioning follows [Semantic Versioning](https://semver.org/).
 Current version: see `internal/version/version.go`.
 
+### Unreleased
+
+### 0.5.0 – IMAP mail ingest
+
+- **IMAP mail ingest**
+  - Settings → E-mail: one or more IMAP mailboxes and NAS folders.
+  - Missing IMAP folders are created, including parent folders and the server's
+    `INBOX.` namespace when required.
+  - Mail text is decoded for legacy charsets such as ISO-8859-1. HTML mail is
+    shown formatted. PDF attachments preview even when the server sends
+    `application/octet-stream`.
+  - **Mail → Receipts** lists only mails that the AI recognizes as receipts
+    or invoices. Signature images, profiles, contracts, and intermediary mail
+    stay out of that list and remain in the inbox unless a rule applies.
+    A green check saves the files under `year/month`, moves the mail to the
+    IMAP folder **Belege**, and lists the action in the journal. A red cross
+    leaves the mail in the inbox. Yes and no train later recognition.
+  - The journal lists applied mail rules and confirmed receipts. The Mail
+    column is wide; rule and result share one column. A filing rule
+    saves the mail on the NAS, sets a green Apple Mail flag in the inbox, and
+    does not move it. A delete rule moves the mail to the server IMAP trash /
+    bin (`\Trash`, or common names such as Trash, Gelöscht, Papierkorb).
+    A click on the subject opens the mail in the default mail program through
+    the Message-ID.
+  - Mail rules can match sender, domain, subject, and body. They run on fetch
+    and through **Apply rules**, before receipt detection, without calling the
+    AI. A rule files mail into a NAS folder, moves it to the trash folder, or
+    only writes the result to the journal. Intermediary mail is filed only when
+    a matching rule exists.
+
 ### 0.4.1 – SKALD replacement invoice
 
 - **Replacement invoice**

@@ -343,6 +343,8 @@ function helpSectionId() {
       return "help-archive";
     case "skald":
       return "help-skald";
+    case "post":
+      return "help-post";
     default:
       return "help-overview";
   }
@@ -354,6 +356,7 @@ function helpTopicLabel(sectionId) {
     "help-activity": "helpTopic_activity",
     "help-archive": "helpTopic_archive",
     "help-skald": "helpTopic_skald",
+    "help-post": "helpTopic_post",
     "help-search": "helpTopic_search",
     "help-settings": "helpTopic_settings",
     "help-overview": "helpTopic_overview",
@@ -400,12 +403,13 @@ async function openSettings() {
   drawerBody.innerHTML = `<p class="empty">${escapeHtml(t("loading"))}</p>`;
   openDrawer({ settings: true });
   try {
-    const [s, seller, series, skaldSettings, smtpSettings] = await Promise.all([
+    const [s, seller, series, skaldSettings, smtpSettings, imapSettings] = await Promise.all([
       fetchJSON("/api/settings/archive"),
       fetchJSON("/api/skald/seller").catch(() => null),
       fetchJSON("/api/skald/series").catch(() => null),
       fetchJSON("/api/skald/settings").catch(() => null),
       fetchJSON("/api/settings/smtp").catch(() => null),
+      fetchJSON("/api/post/settings").catch(() => null),
     ]);
     const existingRules = Array.isArray(s.archive_rules) ? s.archive_rules : [];
     const sv = seller || {};
@@ -460,6 +464,7 @@ async function openSettings() {
             <label class="settings-field"><span>${escapeHtml(t("smtpFrom"))}</span>
               <input id="set_smtp_from" type="email" value="${escapeHtml(smtp.from || "")}" autocomplete="email" /></label>
           </div>
+          ${window.HeimdallPost ? HeimdallPost.settingsHTML(imapSettings) : ""}
           <div class="drawer-actions settings-actions">
             <button type="button" class="btn" id="settingsSaveMailBtn">${escapeHtml(t("settingsSave"))}</button>
             <span class="archive-rules-status" id="settingsMailSaveStatus"></span>
@@ -815,6 +820,13 @@ function bindSettingsForm(series, existingRules) {
           from_name: (document.getElementById("set_smtp_from_name")?.value || "").trim(),
         }),
       });
+      if (window.HeimdallPost) {
+        await fetchJSON("/api/post/settings", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(HeimdallPost.collectSettings()),
+        });
+      }
       if (status) status.textContent = t("settingsSaved");
     } catch (err) {
       if (status) status.textContent = err.message || String(err);
@@ -824,6 +836,12 @@ function bindSettingsForm(series, existingRules) {
         btn.textContent = t("settingsSave");
       }
     }
+  });
+  document.getElementById("imapAddMailbox")?.addEventListener("click", () => {
+    const list = document.getElementById("imapMailboxList");
+    if (!list || !window.HeimdallPost) return;
+    const idx = list.querySelectorAll("[data-post-mailbox]").length;
+    list.insertAdjacentHTML("beforeend", HeimdallPost.mailboxHTML({ tls: true, enabled: true, inbox: "INBOX", port: 993 }, idx));
   });
 }
 
@@ -926,7 +944,7 @@ function loadUIState() {
     }
     // Legacy "Activity" (stream) → Folders + Latest mode
     let baseView =
-      s.view === "folders" || s.view === "archive" || s.view === "skald"
+      s.view === "folders" || s.view === "archive" || s.view === "skald" || s.view === "post"
         ? s.view
         : "folders";
     if (s.view === "stream") {
@@ -936,7 +954,8 @@ function loadUIState() {
     let prev =
       s.previousView === "folders" ||
       s.previousView === "archive" ||
-      s.previousView === "skald"
+      s.previousView === "skald" ||
+      s.previousView === "post"
         ? s.previousView
         : baseView;
     if (s.previousView === "stream") {
@@ -964,6 +983,8 @@ function viewCopyFor(view) {
       return t("copyArchive");
     case "skald":
       return "";
+    case "post":
+      return t("copyPost");
     case "search":
       return t("copySearch");
     default:
@@ -1462,7 +1483,7 @@ function setView(view, opts = {}) {
     folderMode = "recent";
     view = "folders";
   }
-  if (view !== "folders" && view !== "archive" && view !== "skald" && view !== "search") return;
+  if (view !== "folders" && view !== "archive" && view !== "skald" && view !== "post" && view !== "search") return;
   if (view !== "search" && currentView !== "search") {
     previousView = view;
   } else if (view !== "search") {
@@ -1478,6 +1499,7 @@ function setView(view, opts = {}) {
     folders: t("viewFolders"),
     archive: t("viewArchive"),
     skald: t("viewSkald"),
+    post: t("viewPost"),
     search: t("viewSearch"),
   };
   document.getElementById("viewTitle").textContent = titles[view] || t("viewFolders");
@@ -1500,12 +1522,16 @@ function setView(view, opts = {}) {
     }
     return;
   }
+  if (view === "post") {
+    if (window.HeimdallPost) HeimdallPost.load();
+    return;
+  }
   loadDocuments({ force: true });
 }
 
 function enterSearchView() {
   if (currentView !== "search") {
-    if (currentView === "folders" || currentView === "archive" || currentView === "skald") {
+    if (currentView === "folders" || currentView === "archive" || currentView === "skald" || currentView === "post") {
       previousView = currentView;
     }
     currentView = "search";
@@ -1524,7 +1550,7 @@ function enterSearchView() {
 
 function leaveSearchView() {
   const back =
-    previousView === "archive" || previousView === "skald" || previousView === "folders"
+    previousView === "archive" || previousView === "skald" || previousView === "post" || previousView === "folders"
       ? previousView
       : "folders";
   setView(back);
@@ -2302,6 +2328,7 @@ document.querySelectorAll("[data-folder-mode]").forEach((btn) => {
     folders: t("viewFolders"),
     archive: t("viewArchive"),
     skald: t("viewSkald"),
+    post: t("viewPost"),
     search: t("viewSearch"),
   };
   const titleView = currentView === "search" ? "search" : currentView;
@@ -2316,13 +2343,14 @@ saveUIState();
 
 loadHealth();
 if (currentView === "skald" && window.HeimdallSkald) HeimdallSkald.load();
+else if (currentView === "post" && window.HeimdallPost) HeimdallPost.load();
 else loadDocuments();
 setInterval(() => {
   loadHealth();
   // Refresh document list faster while HUGINN is working so badges catch up.
-  // Never poll-reload SKALD — it wipes open forms/editors.
-  if (analyzeBusy && currentView !== "skald") loadDocuments();
+  // Never poll-reload SKALD or Post — it wipes open forms/editors.
+  if (analyzeBusy && currentView !== "skald" && currentView !== "post") loadDocuments();
 }, 1000);
 setInterval(() => {
-  if (currentView !== "skald") loadDocuments();
+  if (currentView !== "skald" && currentView !== "post") loadDocuments();
 }, 8000);

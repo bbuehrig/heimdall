@@ -13,8 +13,9 @@ type VisionRequest struct {
 
 // TextRequest asks a text model to classify or correct plain document text.
 type TextRequest struct {
-	Prompt string
-	Body   string
+	Prompt    string
+	Body      string
+	MaxTokens int // 0 keeps the provider default
 }
 
 // Provider abstracts local/remote LLM backends.

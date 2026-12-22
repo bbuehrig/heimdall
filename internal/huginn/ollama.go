@@ -77,7 +77,7 @@ func (o *OllamaProvider) AnalyzeText(ctx context.Context, req TextRequest) (stri
 		Stream: false,
 		Options: map[string]any{
 			"temperature": 0.1,
-			"num_predict": 768, // classification JSON is small; avoid long stalls
+			"num_predict": textPredict(req.MaxTokens),
 		},
 	}
 	return o.generate(ctx, body)
@@ -116,6 +116,13 @@ func (o *OllamaProvider) generate(ctx context.Context, payload ollamaGenerateReq
 		return "", fmt.Errorf("ollama: %s", out.Error)
 	}
 	return strings.TrimSpace(out.Response), nil
+}
+
+func textPredict(maxTokens int) int {
+	if maxTokens <= 0 {
+		return 768
+	}
+	return maxTokens
 }
 
 func truncate(s string, n int) string {
