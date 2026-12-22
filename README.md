@@ -16,7 +16,7 @@ Brand assets (core + modules): [`brand/`](./brand/).
 |----------|--------|
 | English | [`docs/en/USER_GUIDE.md`](./docs/en/USER_GUIDE.md) — usage handbook |
 | Deutsch | [`docs/de/BENUTZERHANDBUCH.md`](./docs/de/BENUTZERHANDBUCH.md) — Benutzerhandbuch |
-| Screenshots | [`docs/images/`](./docs/images/) (`01`–`14`, incl. folder modes + SKALD) |
+| Screenshots | [`docs/images/`](./docs/images/) (`01`–`18`, incl. folder modes, Mail, and SKALD) |
 | In the app | **Help** / **Hilfe** (contextual DE/EN guides + screenshots) |
 
 Index: [`docs/README.md`](./docs/README.md). Changelog: [`CHANGELOG.md`](./CHANGELOG.md).  
@@ -426,8 +426,8 @@ Workflow: `.github/workflows/ci.yml`
 
 ```bash
 # after updating CHANGELOG.md + internal/version/version.go
-git tag v0.5.0
-git push origin v0.5.0
+git tag v0.5.1
+git push origin v0.5.1
 ```
 
 ## Config

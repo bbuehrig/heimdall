@@ -6,6 +6,15 @@ Current version: see `internal/version/version.go`.
 
 ### Unreleased
 
+### 0.5.1 – Mail handbook screenshots
+
+- **Handbook screenshots**
+  - Both user guides now include Mail receipts, the rule journal, IMAP
+    mailbox settings, and mail-rule settings. Demo screenshots use fake
+    Nordlicht data only (`docs/images/15`–`18`; regenerate via seed + capture
+    scripts against `:8788`). Recaptured folder, search, archive, help,
+    settings, and SKALD shots show **Mail** in the left navigation.
+
 ### 0.5.0 – IMAP mail ingest
 
 - **IMAP mail ingest**

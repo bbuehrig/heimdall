@@ -294,7 +294,11 @@ Heimdall reads the inbox. Mail rules run first, then receipt detection. Under **
 
 Under **Mail → Receipts** you go through the candidates. You see the mail text (including HTML) and a PDF or image preview. The green check saves the files under `Mail/Belege/<year>/<month>/`, moves the mail to the IMAP folder **Belege**, and writes the action to the journal. The red cross leaves the mail in the inbox.
 
+![Mail — Receipts](../images/15-post-receipts.png)
+
 The **journal** shows executed mail rules and confirmed receipts. Date, Mail, Rule/Result, and NAS sit side by side; Mail is the wide column. Rules run on fetch and through **Apply rules**, without calling the AI. A filing rule saves the mail on the NAS, sets a green flag in the inbox, and leaves the mail there. Apple Mail shows the green flag; a smart mailbox can filter on **Flag is green**. A delete rule moves the mail to the server IMAP trash / bin. A click on the subject opens the mail in the default mail program through the Message-ID.
+
+![Mail — Journal](../images/16-post-journal.png)
 
 Heimdall does not file intermediary mail on its own. Add a rule, for example by domain or subject `Projektanfrage`, with the action **File on NAS**.
 
@@ -328,6 +332,10 @@ The search field lives in the **header**; **type filters** sit above it.
 Separate number series for invoices, articles, and services.
 
 ![Settings](../images/07-settings.png)
+
+![Settings — Mailboxes](../images/18-settings-mailboxes.png)
+
+![Settings — Mail rules](../images/17-settings-mail-rules.png)
 
 ---
 

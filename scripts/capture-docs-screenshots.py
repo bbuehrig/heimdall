@@ -4,7 +4,8 @@
 Prereq:
   1) python3 scripts/seed-docs-demo-data.py
   2) ./bin/heimdall -config /tmp/heimdall-demo-config.yaml
-  3) venv with playwright + chromium
+  3) venv with playwright; Google Chrome is preferred because PDF iframes
+     stay blank in Playwright's bundled Chromium headless shell.
 """
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -20,16 +21,25 @@ def shot(page, name: str, wait_ms: int = 600) -> None:
     print("wrote", name)
 
 
+def launch_browser(playwright):
+    try:
+        return playwright.chromium.launch(channel="chrome", headless=True)
+    except Exception as err:
+        print("chrome channel unavailable, falling back to chromium:", err)
+        return playwright.chromium.launch(headless=True)
+
+
 def set_folder_mode(page, mode: str) -> None:
     page.locator(f'[data-folder-mode="{mode}"]').click()
     page.wait_for_timeout(700)
 
 
 with sync_playwright() as p:
-    browser = p.chromium.launch(headless=True)
+    browser = launch_browser(p)
     page = browser.new_page(
         viewport={"width": 1440, "height": 900},
         device_scale_factor=2,
+        locale="de-DE",
     )
     page.add_init_script(
         """
@@ -85,18 +95,56 @@ with sync_playwright() as p:
     page.wait_for_selector(".doc-row, .empty, #archiveRulesPreviewBtn", timeout=20000)
     shot(page, "06-archive.png", 900)
 
-    # 07 Settings
+    # 15 Mail — receipts (taller so HTML mail + PDF preview both fit)
+    page.locator('[data-view="post"]').click()
+    page.wait_for_selector(".post-receipt-item, .post-receipts", timeout=20000)
+    page.wait_for_selector(".post-receipt-preview, .post-receipt-html, .post-receipt-body", timeout=20000)
+    page.set_viewport_size({"width": 1440, "height": 1200})
+    shot(page, "15-post-receipts.png", 2200)
+    page.set_viewport_size({"width": 1440, "height": 900})
+
+    # 16 Mail — journal
+    page.locator('[data-post-tab="journal"]').click()
+    page.wait_for_selector(".post-journal table", timeout=20000)
+    shot(page, "16-post-journal.png", 900)
+
+    # 07 Settings — E-mail (SMTP + IMAP)
     page.locator("#settingsBtn").click()
     page.wait_for_selector("#drawerRoot.is-open #localeSelect", timeout=20000)
     page.locator('[data-settings-tab="mail"]').click()
+    page.wait_for_selector("#imapRuleList, #set_imap_enabled", timeout=20000)
     page.wait_for_timeout(500)
     shot(page, "07-settings.png", 800)
+    page.evaluate(
+        """() => {
+          const rule = document.querySelector('#imapRuleList [data-post-rule]');
+          if (rule) rule.scrollIntoView({ block: 'start' });
+        }"""
+    )
+    page.wait_for_timeout(400)
+    shot(page, "17-settings-mail-rules.png", 700)
+    page.evaluate(
+        """() => {
+          const box = document.getElementById('imapMailboxList');
+          if (box) box.scrollIntoView({ block: 'start' });
+        }"""
+    )
+    page.wait_for_timeout(400)
+    shot(page, "18-settings-mailboxes.png", 700)
     page.locator("#closeDrawer").click()
     page.wait_for_timeout(400)
 
-    # 04 Contextual help from Archive
+    # 04 Contextual help from Mail
+    page.locator('[data-view="post"]').click()
+    page.wait_for_timeout(600)
     page.locator("#helpBtn").click()
-    page.wait_for_selector(".help-doc, .help-context", timeout=20000)
+    page.wait_for_selector("#help-post, .help-doc, .help-context", timeout=20000)
+    page.evaluate(
+        """() => {
+          const target = document.getElementById('help-post');
+          if (target) target.scrollIntoView({ block: 'start' });
+        }"""
+    )
     shot(page, "04-help.png", 900)
     page.locator("#closeDrawer").click()
     page.wait_for_timeout(400)

@@ -8,6 +8,7 @@ import os
 import shutil
 import uuid
 from datetime import datetime, timedelta, timezone
+from email.message import EmailMessage
 from pathlib import Path
 
 ROOT = Path("/tmp/heimdall-demo-data")
@@ -224,6 +225,277 @@ SAMPLES = [
         "archived": True,
     },
 ]
+
+
+def demo_pdf(title: str, lines: list[str]) -> bytes:
+    """Tiny one-page PDF with fake invoice text (no real PII)."""
+    content_lines = ["BT", "/F1 16 Tf", "50 760 Td", f"({title}) Tj", "/F1 11 Tf"]
+    for line in lines:
+        safe = line.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+        content_lines.append("0 -18 Td")
+        content_lines.append(f"({safe}) Tj")
+    content_lines.append("ET")
+    stream = "\n".join(content_lines).encode("latin-1", "replace")
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+        b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"\nendstream",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    out = bytearray(b"%PDF-1.4\n")
+    offsets = [0]
+    for i, obj in enumerate(objects, start=1):
+        offsets.append(len(out))
+        out.extend(f"{i} 0 obj\n".encode("ascii"))
+        out.extend(obj)
+        out.extend(b"\nendobj\n")
+    xref = len(out)
+    out.extend(f"xref\n0 {len(objects) + 1}\n".encode("ascii"))
+    out.extend(b"0000000000 65535 f \n")
+    for off in offsets[1:]:
+        out.extend(f"{off:010d} 00000 n \n".encode("ascii"))
+    out.extend(
+        f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode("ascii")
+    )
+    return bytes(out)
+
+
+def write_pending_receipt(
+    pending: Path,
+    *,
+    rec_id: str,
+    mailbox_id: str,
+    mailbox: str,
+    uid: int,
+    from_name: str,
+    from_email: str,
+    subject: str,
+    date: datetime,
+    html: str,
+    text: str,
+    filename: str,
+    pdf: bytes,
+) -> None:
+    message_id = f"<{rec_id}@nordlicht.example>"
+    msg = EmailMessage()
+    msg["From"] = f"{from_name} <{from_email}>"
+    msg["To"] = "rechnung@nordlicht.example"
+    msg["Subject"] = subject
+    msg["Date"] = date.strftime("%a, %d %b %Y %H:%M:%S +0000")
+    msg["Message-Id"] = message_id
+    msg.set_content(text)
+    msg.add_alternative(html, subtype="html")
+    msg.add_attachment(pdf, maintype="application", subtype="pdf", filename=filename)
+    raw = msg.as_bytes()
+    (pending / f"{rec_id}.eml").write_bytes(raw)
+    (pending / f"{rec_id}-0.bin").write_bytes(pdf)
+    item = {
+        "id": rec_id,
+        "mailbox_id": mailbox_id,
+        "mailbox": mailbox,
+        "message_id": message_id,
+        "uid": uid,
+        "from": f"{from_name} <{from_email}>",
+        "from_email": from_email,
+        "subject": subject,
+        "date": date.isoformat().replace("+00:00", "Z"),
+        "text": text,
+        "html": html,
+        "attachments": [
+            {
+                "index": 0,
+                "filename": filename,
+                "content_type": "application/pdf",
+                "size": len(pdf),
+            }
+        ],
+    }
+    (pending / f"{rec_id}.json").write_text(json.dumps(item, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def seed_mail_demo(now: datetime) -> None:
+    meta = ROOT / ".heimdall"
+    pending = meta / "post" / "pending"
+    pending.mkdir(parents=True, exist_ok=True)
+    mailbox_id = "demo-mailbox-nordlicht"
+    mailbox = "Nordlicht Buchhaltung"
+
+    smtp = {
+        "host": "smtp.nordlicht.example",
+        "port": 587,
+        "user": "rechnung@nordlicht.example",
+        "password": "demo-not-a-real-password",
+        "from": "rechnung@nordlicht.example",
+        "from_name": "Nordlicht GmbH",
+    }
+    (meta / "smtp_settings.json").write_text(json.dumps(smtp, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    settings = {
+        "enabled": False,
+        "poll_every": "5m",
+        "save_mail_copy": True,
+        "dirs": {
+            "root": "Mail",
+            "intermediary": "Vermittler",
+            "correspondence": "Korrespondenz",
+            "receipts": "Belege",
+            "receipt_mails": "Belege/Mails",
+            "important": "Wichtig",
+        },
+        "folders": {
+            "filed": "Heimdall/Abgelegt",
+            "important": "Heimdall/Wichtig",
+            "review": "Heimdall/Pruefen",
+            "unimportant": "Heimdall/Unwichtig",
+            "delete": "Gelöscht",
+            "receipts": "Belege",
+        },
+        "mailboxes": [
+            {
+                "id": mailbox_id,
+                "name": mailbox,
+                "host": "mail.nordlicht.example",
+                "port": 993,
+                "tls": True,
+                "user": "rechnung@nordlicht.example",
+                "password": "demo-not-a-real-password",
+                "inbox": "INBOX",
+                "enabled": True,
+            }
+        ],
+        "rules": [
+            {
+                "id": "demo-rule-steuer",
+                "name": "Steuerberater",
+                "enabled": True,
+                "domain": "steuerkanzlei.example",
+                "action": "file",
+                "folder": "Mail/Steuerberater",
+            },
+            {
+                "id": "demo-rule-wordpress",
+                "name": "WordPress",
+                "enabled": True,
+                "subject": "WordPress",
+                "action": "delete",
+            },
+            {
+                "id": "demo-rule-vermittler",
+                "name": "Vermittler",
+                "enabled": True,
+                "subject": "Projektanfrage",
+                "action": "file",
+                "folder": "Mail/Vermittler",
+            },
+        ],
+    }
+    (meta / "imap_settings.json").write_text(json.dumps(settings, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    harbor_pdf = demo_pdf(
+        "Rechnung R-10428",
+        ["Harbor Supplies GmbH", "An: Nordlicht GmbH", "Betrag: 1.284,50 EUR", "Datum: 12.03.2026"],
+    )
+    cloud_pdf = demo_pdf(
+        "Invoice INV-8891",
+        ["Contoso Cloud Ltd", "Nordlicht GmbH", "89.00 EUR", "01.02.2026"],
+    )
+    html = (
+        "<html><body><p>Guten Tag,</p>"
+        "<p>anbei die Rechnung <strong>R-10428</strong> fuer die Maerz-Lieferung.</p>"
+        "<p>Mit freundlichen Gruessen<br>Harbor Supplies GmbH</p></body></html>"
+    )
+    write_pending_receipt(
+        pending,
+        rec_id="demo-rcpt-harbor",
+        mailbox_id=mailbox_id,
+        mailbox=mailbox,
+        uid=101,
+        from_name="Harbor Supplies GmbH",
+        from_email="rechnung@harbor.example",
+        subject="Rechnung R-10428 Maerz 2026",
+        date=now - timedelta(hours=5),
+        html=html,
+        text="Guten Tag, anbei die Rechnung R-10428 fuer die Maerz-Lieferung.",
+        filename="Rechnung-R-10428.pdf",
+        pdf=harbor_pdf,
+    )
+    write_pending_receipt(
+        pending,
+        rec_id="demo-rcpt-cloud",
+        mailbox_id=mailbox_id,
+        mailbox=mailbox,
+        uid=102,
+        from_name="Contoso Cloud",
+        from_email="billing@contoso.example",
+        subject="Invoice INV-8891 Contoso Cloud",
+        date=now - timedelta(days=1, hours=2),
+        html="<html><body><p>Please find invoice INV-8891 attached.</p></body></html>",
+        text="Please find invoice INV-8891 attached.",
+        filename="INV-8891.pdf",
+        pdf=cloud_pdf,
+    )
+
+    journal = [
+        {
+            "id": "demo-journal-receipt",
+            "mailbox_id": mailbox_id,
+            "mailbox": mailbox,
+            "message_id": "<demo-journal-receipt@nordlicht.example>",
+            "uid": 90,
+            "from": "Fabrikam Billing <billing@fabrikam.example>",
+            "from_email": "billing@fabrikam.example",
+            "subject": "Rechnung FK-2201 Beratung Februar",
+            "date": (now - timedelta(days=2)).isoformat().replace("+00:00", "Z"),
+            "class": "receipt",
+            "reason": "receipt:confirmed",
+            "imap_folder": "Belege",
+            "paths": ["Mail/Belege/2026/03/FK-2201.pdf"],
+            "rule": "Beleg",
+            "action": "receipt",
+            "result": "filed",
+            "processed_at": (now - timedelta(days=2, hours=-1)).isoformat().replace("+00:00", "Z"),
+        },
+        {
+            "id": "demo-journal-file",
+            "mailbox_id": mailbox_id,
+            "mailbox": mailbox,
+            "message_id": "<demo-journal-file@nordlicht.example>",
+            "uid": 91,
+            "from": "Kanzlei Nord <info@steuerkanzlei.example>",
+            "from_email": "info@steuerkanzlei.example",
+            "subject": "Unterlagen Umsatzsteuer Februar 2026",
+            "date": (now - timedelta(days=1, hours=4)).isoformat().replace("+00:00", "Z"),
+            "class": "correspondence",
+            "reason": "rule:Steuerberater",
+            "imap_folder": "Heimdall/Abgelegt",
+            "paths": ["Mail/Steuerberater/2026-03-21 Unterlagen Umsatzsteuer Februar 2026.eml"],
+            "rule": "Steuerberater",
+            "action": "file",
+            "result": "filed",
+            "processed_at": (now - timedelta(days=1, hours=3)).isoformat().replace("+00:00", "Z"),
+        },
+        {
+            "id": "demo-journal-delete",
+            "mailbox_id": mailbox_id,
+            "mailbox": mailbox,
+            "message_id": "<demo-journal-delete@nordlicht.example>",
+            "uid": 92,
+            "from": "WordPress <wordpress@blog.example>",
+            "from_email": "wordpress@blog.example",
+            "subject": "[WordPress] Plugin aktualisiert",
+            "date": (now - timedelta(hours=8)).isoformat().replace("+00:00", "Z"),
+            "class": "delete",
+            "reason": "rule:WordPress",
+            "imap_folder": "Gelöscht",
+            "rule": "WordPress",
+            "action": "delete",
+            "result": "deleted",
+            "processed_at": (now - timedelta(hours=7)).isoformat().replace("+00:00", "Z"),
+        },
+    ]
+    journal_path = meta / "post" / "journal.jsonl"
+    journal_path.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in journal), encoding="utf-8")
 
 
 def main() -> None:
@@ -540,6 +812,8 @@ def main() -> None:
         },
     )
 
+    seed_mail_demo(now)
+
     cfg = Path("/tmp/heimdall-demo-config.yaml")
     cfg.write_text(
         f"""data_dir: {ROOT}
@@ -591,6 +865,7 @@ log:
     print("demo root", ROOT)
     print("docs", len(list(DOCS.glob("*.json"))), "archived", archived_n)
     print("skald customers/articles/projects seeded")
+    print("imap demo mailbox, pending receipts, journal seeded")
     print("config", cfg)
 
 

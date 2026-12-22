@@ -9,4 +9,4 @@ Keep guides in sync with behaviour changes; also update [`CHANGELOG.md`](../CHAN
 | English | [User guide](./en/USER_GUIDE.md) |
 | Deutsch | [Benutzerhandbuch](./de/BENUTZERHANDBUCH.md) |
 | In the app | Header **Help** / **Hilfe** → embedded guides (`GET /api/docs/{lang}`); jumps to the section for the current view |
-| Screenshots | [`docs/images/`](./images/) (`01`–`14`) — **fake demo data only**. Folder modes, archive, search, settings/help, SKALD tabs + invoice editor. Regenerate: `scripts/seed-docs-demo-data.py` then `scripts/capture-docs-screenshots.py` against `:8788`. |
+| Screenshots | [`docs/images/`](./images/) (`01`–`18`) — **fake demo data only**. Folder modes, archive, search, Mail receipts/journal, settings/help (incl. IMAP mailboxes and mail rules), SKALD tabs + invoice editor. Regenerate: `scripts/seed-docs-demo-data.py` then `scripts/capture-docs-screenshots.py` against `:8788`. |

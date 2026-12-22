@@ -294,7 +294,11 @@ Heimdall liest den Posteingang. Zuerst laufen die Mailregeln, danach die Beleger
 
 Unter **Post → Belege** gehst du die Kandidaten durch. Du siehst den Mailtext (auch HTML) und eine PDF- oder Bildvorschau. Der grüne Haken speichert die Dateien unter `Mail/Belege/<Jahr>/<Monat>/`, verschiebt die Mail in den IMAP-Ordner **Belege** und schreibt den Vorgang ins Journal. Das rote Kreuz lässt die Mail im Posteingang.
 
+![Post — Belege](../images/15-post-receipts.png)
+
 Das **Journal** zeigt ausgeführte Mailregeln und bestätigte Belege. Die Spalten sind Datum, Mail, Regel/Ergebnis und NAS; Mail ist die breite Spalte. Regeln greifen beim Abrufen und über **Regeln ausführen**, ohne KI. Eine Regel zum Ablegen speichert die Mail auf der NAS, setzt im Posteingang eine grüne Flagge und verschiebt die Mail nicht. In Apple Mail erscheint die grüne Flagge; ein intelligentes Postfach kann nach **Flagge ist grün** filtern. Eine Löschregel verschiebt die Mail in den Server-Papierkorb (IMAP Trash/Bin bzw. Gelöscht). Ein Klick auf den Betreff öffnet die Mail im Standard-Mailprogramm über die Message-ID.
+
+![Post — Journal](../images/16-post-journal.png)
 
 Vermittlermails legt Heimdall nicht automatisch ab. Dafür brauchst du eine Regel, zum Beispiel nach Domain oder Betreff `Projektanfrage`, mit Aktion **auf NAS ablegen**.
 
@@ -328,6 +332,10 @@ Das Suchfeld sitzt dauerhaft in der **Kopfzeile**; **Typ-Filter** liegen darübe
 Nummernkreise getrennt für Rechnungen, Artikel und Dienstleistungen.
 
 ![Einstellungen](../images/07-settings.png)
+
+![Einstellungen — Postfächer](../images/18-settings-mailboxes.png)
+
+![Einstellungen — Mailregeln](../images/17-settings-mail-rules.png)
 
 ---
 
