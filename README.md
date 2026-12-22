@@ -43,7 +43,7 @@ Keep CHANGELOG, README, and both guides updated together when behaviour changes.
 
 1. **VAKT** watches `watch.paths` (fsnotify + poll), ingests new/changed files, and writes sidecars + immutable snapshots under `.heimdall/`.
 2. **Heimdall core** serves the HTTP API and UI on top of that store (list, launch in default app, reveal in file manager, re-analyze, delete).
-3. **HUGINN** consumes ingest events: digital PDF text via Poppler, scans via Tesseract (vision LLM fallback), then classification/titles through a dedicated text model (Kronk OpenAI API or Ollama).
+3. **HUGINN** consumes ingest events: digital PDF text via Poppler, scans via Tesseract (vision LLM fallback), parsed `.eml` (From, Subject, body, attachment names), then classification/titles through a dedicated text model (Kronk OpenAI API or Ollama). Invoice and receipt titles use letterhead vendor, invoice number, and date when present.
 4. **MUNINN** maintains a derived SQLite FTS5 index (`.heimdall/muninn/index.db`) for fast search at tens of thousands of documents; incremental sync on startup, updated on ingest/analyze/delete. Plain text is extracted once onto the sidecar and reused for index + classification.
 5. **SKALD** creates outbound invoices (PDF/A ZUGFeRD + XRechnung XML), writes them under `Ausgangsrechnungen/` (or `skald.output_dir`) so VAKT versions them like any other document; master data lives under `.heimdall/skald/`.
 6. **Post** fetches configured IMAP inboxes, lists AI-recognized receipts for confirmation, applies mail rules, and journals the actions.
@@ -319,7 +319,7 @@ Watched/versioned today:
 
 Analysis / search text today:
 
-- Images (OCR / vision), PDFs (Poppler + Tesseract / vision), plain text
+- Images (OCR / vision), PDFs (Poppler + Tesseract / vision), plain text, parsed `.eml`
 - **Office**: DOCX family, XLSX, PPTX, OpenDocument (ODT/ODS/ODP + flat FOD*), RTF
 - **iWork** (Pages/Numbers/Keynote): Preview.pdf, or export via Pages/Numbers/Keynote on macOS, or OCR of `preview.jpg` (Tesseract)
 - **Legacy** `.doc` / `.xls` / `.ppt`: optional system tools (`antiword`, `catdoc`, `xls2csv`, `catppt`) or LibreOffice (`soffice`)
@@ -426,8 +426,8 @@ Workflow: `.github/workflows/ci.yml`
 
 ```bash
 # after updating CHANGELOG.md + internal/version/version.go
-git tag v0.5.1
-git push origin v0.5.1
+git tag v0.5.2
+git push origin v0.5.2
 ```
 
 ## Config

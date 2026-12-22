@@ -308,12 +308,18 @@ func (a *Analyzer) reenrichDocument(doc *storage.Document) (*storage.AnalysisRes
 			res.Extracted[k] = v
 		}
 	}
+	path := a.store.AbsPath(doc.RelativePath)
 	text := strings.TrimSpace(doc.PlainText)
+	if strings.HasSuffix(strings.ToLower(doc.RelativePath), ".eml") && doc.PlainTextSource != "eml" {
+		if media, err := loadMedia(path, a.cfg.MaxPages, "", ""); err == nil && media.Kind == "text" {
+			text = media.Text
+			_ = a.store.SetPlainText(doc.ID, media.Text, media.Source)
+		}
+	}
 	if text == "" && doc.Analysis != nil {
 		text = strings.TrimSpace(doc.Analysis.FullText)
 	}
 	if text == "" {
-		path := a.store.AbsPath(doc.RelativePath)
 		if media, err := loadMedia(path, a.cfg.MaxPages, "", ""); err == nil && media.Kind == "text" {
 			text = media.Text
 		}

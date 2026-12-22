@@ -1,10 +1,103 @@
 package huginn
 
 import (
+	"strings"
 	"testing"
 
 	"heimdall/internal/storage"
 )
+
+func TestEnrichBundesanzeigerLayout(t *testing.T) {
+	text := `
+_____                 #####Rechnung~97767592~101679797~05.02.26
+Bundesanzeiger Verlag GmbH - Postfach 100534 - 50445 Köln
+2bconsult GmbH
+Rechnungsnummer              Kundennummer                  Rechnungsdatum
+97767592                      101679797                       05.02.2026        Rechnung
+Gesamtbetrag 41,30 €
+`
+	res := &storage.AnalysisResult{
+		DocType:    "invoice",
+		Confidence: 0.8,
+		Language:   "de",
+		Extracted:  map[string]string{},
+		Title:      "26 B001 101679797 97767592",
+	}
+	enrichAnalysis(res, text, "Mail/Belege/2026/11/26-B001-101679797-97767592.PDF")
+	if res.Extracted["invoice_number"] != "97767592" {
+		t.Fatalf("invoice_number=%q", res.Extracted["invoice_number"])
+	}
+	if res.Extracted["vendor"] != "Bundesanzeiger Verlag GmbH" {
+		t.Fatalf("vendor=%q", res.Extracted["vendor"])
+	}
+	if res.Extracted["date"] != "2026-02-05" {
+		t.Fatalf("date=%q", res.Extracted["date"])
+	}
+	if !strings.Contains(res.Title, "97767592") || !strings.Contains(res.Title, "Bundesanzeiger Verlag GmbH") {
+		t.Fatalf("title=%q", res.Title)
+	}
+}
+
+func TestEnrichHafvenInvoiceVendorAndGermanDate(t *testing.T) {
+	text := `
+Rechnung
+Rechnungsnummer HAFVEN-28751
+Ausstellungsdatum 6. Dezember 2026
+Hafven GmbH & Co. KG                                 Rechnungsempfänger
+2bconsult GmbH
+Gesamtbetrag                                          199,00 €
+`
+	res := &storage.AnalysisResult{
+		DocType:    "invoice",
+		Confidence: 0.8,
+		Language:   "de",
+		Extracted:  map[string]string{"invoice_number": "HAFVEN-28751"},
+		Title:      "Invoice HAFVEN-28751",
+	}
+	enrichAnalysis(res, text, "Mail/Belege/2026/12/Invoice-HAFVEN-28751.pdf")
+	if res.Extracted["vendor"] != "Hafven GmbH & Co. KG" {
+		t.Fatalf("vendor=%q", res.Extracted["vendor"])
+	}
+	if res.Extracted["date"] != "2026-12-06" {
+		t.Fatalf("date=%q", res.Extracted["date"])
+	}
+	if !strings.Contains(res.Title, "Hafven GmbH & Co. KG") {
+		t.Fatalf("title=%q", res.Title)
+	}
+}
+
+func TestEnrichEMLUsesSubjectAndFrom(t *testing.T) {
+	text := `From: "Digitale Rechnung ETL" <digitale.rechnung@etl-hannover.de>
+To: info@example.com
+Date: 2026-11-06
+Subject: Rechnung 12188 der ETL Treuhand Hannover vom 06.11.2026
+
+anbei die Rechnung.
+`
+	res := &storage.AnalysisResult{
+		DocType:    "invoice",
+		Confidence: 0.7,
+		Language:   "de",
+		Extracted:  map[string]string{},
+		Title:      "2026 11 06 1235 digitale.rechnung etl hannover.de",
+	}
+	enrichAnalysis(res, text, "Mail/Belege/Mails/2026/11/2026-11-06_1235_digitale.rechnung_etl-hannover.de.eml")
+	if res.DocType != "invoice" {
+		t.Fatalf("doc_type=%q", res.DocType)
+	}
+	if res.Extracted["invoice_number"] != "12188" {
+		t.Fatalf("invoice_number=%q", res.Extracted["invoice_number"])
+	}
+	if res.Extracted["vendor"] != "Digitale Rechnung ETL" {
+		t.Fatalf("vendor=%q", res.Extracted["vendor"])
+	}
+	if res.Extracted["date"] != "2026-11-06" {
+		t.Fatalf("date=%q", res.Extracted["date"])
+	}
+	if !strings.Contains(res.Title, "12188") || !strings.Contains(res.Title, "Digitale Rechnung ETL") {
+		t.Fatalf("title=%q", res.Title)
+	}
+}
 
 func TestEnrichInvoiceFields(t *testing.T) {
 	text := `
@@ -162,24 +255,24 @@ Seriennummer: SN-10782
 
 func TestFilenameHintsRealWorld(t *testing.T) {
 	cases := map[string]string{
-		"echtdata/2bconsult/2bconsult/CV/CV_Bastian.pdf":                        "recruiting",
-		"echtdata/2bconsult/Apple/2019-07-10 Rechnung Endrechnung iPad Pro.pdf": "invoice",
-		"echtdata/2bconsult/Apple/2017-02-28 Leasingvertrag MacBook2017.pdf":    "contract",
-		"echtdata/2bconsult/Apple/2019-01-21 Angebot MacBook Restbetrag.pdf":    "other",
-		"echtdata/2bconsult/ETL Treuhand/2018-03-05 Bescheid für 2016.pdf":      "tax",
-		"echtdata/2bconsult/ETL Treuhand/2017-12-18 Rechnung 12470 Einkommensteuererklärung 2016.pdf": "invoice",
-		"echtdata/2bconsult/Stadtsparkasse/Kontoauszug/Konto_Auszug_2019.pdf":   "bank",
-		"echtdata/2bconsult/Apple/2018-11-20 Kündigung Leasingvertrag.pdf":      "letter",
-		"echtdata/2bconsult/Finanzamt/Steuernummern.odt":                       "tax",
-		"echtdata/2bconsult/ETL Treuhand/Tipps/2017-06-06 Tipps und Wissenswertes Juni 2017.pdf": "other",
-		"echtdata/2bconsult/ETL Treuhand/Tipps/Rundschreiben Mai.pdf":           "other",
-		"echtdata/2bconsult/Exali/2016:2017/SEPA-Mandat_IT-Haftpflicht_43557.pdf": "other",
-		"echtdata/2bconsult/Exali/2017:2018/HP_Police_IT-Haftpflicht_43557.pdf": "contract",
-		"echtdata/2bconsult/Exali/2016:2017/HP_Antrag_IT-Haftpflicht_43557.pdf": "contract",
+		"echtdata/2bconsult/2bconsult/CV/CV_Bastian.pdf":                                                           "recruiting",
+		"echtdata/2bconsult/Apple/2019-07-10 Rechnung Endrechnung iPad Pro.pdf":                                    "invoice",
+		"echtdata/2bconsult/Apple/2017-02-28 Leasingvertrag MacBook2017.pdf":                                       "contract",
+		"echtdata/2bconsult/Apple/2019-01-21 Angebot MacBook Restbetrag.pdf":                                       "other",
+		"echtdata/2bconsult/ETL Treuhand/2018-03-05 Bescheid für 2016.pdf":                                         "tax",
+		"echtdata/2bconsult/ETL Treuhand/2017-12-18 Rechnung 12470 Einkommensteuererklärung 2016.pdf":              "invoice",
+		"echtdata/2bconsult/Stadtsparkasse/Kontoauszug/Konto_Auszug_2019.pdf":                                      "bank",
+		"echtdata/2bconsult/Apple/2018-11-20 Kündigung Leasingvertrag.pdf":                                         "letter",
+		"echtdata/2bconsult/Finanzamt/Steuernummern.odt":                                                           "tax",
+		"echtdata/2bconsult/ETL Treuhand/Tipps/2017-06-06 Tipps und Wissenswertes Juni 2017.pdf":                   "other",
+		"echtdata/2bconsult/ETL Treuhand/Tipps/Rundschreiben Mai.pdf":                                              "other",
+		"echtdata/2bconsult/Exali/2016:2017/SEPA-Mandat_IT-Haftpflicht_43557.pdf":                                  "other",
+		"echtdata/2bconsult/Exali/2017:2018/HP_Police_IT-Haftpflicht_43557.pdf":                                    "contract",
+		"echtdata/2bconsult/Exali/2016:2017/HP_Antrag_IT-Haftpflicht_43557.pdf":                                    "contract",
 		"echtdata/2bconsult/ElsterOnline/2016-11-21 Aktivierung Ihres Benutzerkontos beim ElsterOnline-Portal.pdf": "other",
-		"echtdata/2bconsult/ETL Treuhand/2016-12-12 Vollmachten zur Vertretung in Steuersachen.pdf": "letter",
-		"echtdata/2bconsult/Stadtsparkasse Burgdorf/2018-04-25 Preisanpassung Girokonto.pdf": "letter",
-		"echtdata/2bconsult/Exali/2016:2017/Mitteilung nach 19 VVG 18.2.2013.pdf": "letter",
+		"echtdata/2bconsult/ETL Treuhand/2016-12-12 Vollmachten zur Vertretung in Steuersachen.pdf":                "letter",
+		"echtdata/2bconsult/Stadtsparkasse Burgdorf/2018-04-25 Preisanpassung Girokonto.pdf":                       "letter",
+		"echtdata/2bconsult/Exali/2016:2017/Mitteilung nach 19 VVG 18.2.2013.pdf":                                  "letter",
 	}
 	for path, want := range cases {
 		if got := filenameTypeHint(path); got != want {
@@ -191,8 +284,8 @@ func TestFilenameHintsRealWorld(t *testing.T) {
 func TestEnrichTippsNotTax(t *testing.T) {
 	res := &storage.AnalysisResult{
 		DocType: "tax", Confidence: 0.9, Language: "de",
-		Title: "Einkommensteuerbescheid 2016",
-		Tags:  []string{"steuer", "finanzamt"},
+		Title:     "Einkommensteuerbescheid 2016",
+		Tags:      []string{"steuer", "finanzamt"},
 		Extracted: map[string]string{},
 	}
 	path := "echtdata/2bconsult/ETL Treuhand/Tipps/2017-06-06 Tipps und Wissenswertes Juni 2017.pdf"
@@ -205,7 +298,7 @@ func TestEnrichTippsNotTax(t *testing.T) {
 func TestEnrichInsuranceNotInvoiceOrRecruiting(t *testing.T) {
 	res := &storage.AnalysisResult{
 		DocType: "invoice", Confidence: 0.95, Language: "de",
-		Title: "Rechnung EX.MPI.43557 – exali GmbH",
+		Title:     "Rechnung EX.MPI.43557 – exali GmbH",
 		Extracted: map[string]string{"invoice_number": "EX.MPI.43557", "vendor": "exali GmbH"},
 	}
 	path := "echtdata/2bconsult/Exali/2017:2018/HP_Police_IT-Haftpflicht_43557.pdf"
@@ -227,8 +320,8 @@ func TestEnrichInsuranceNotInvoiceOrRecruiting(t *testing.T) {
 func TestEnrichScrubsFalseKontoauszugTitle(t *testing.T) {
 	res := &storage.AnalysisResult{
 		DocType: "bank", Confidence: 0.9, Language: "de",
-		Title: "Kontoauszug – Sparkasse Hannover",
-		Tags:  []string{"bank", "kontoauszug"},
+		Title:     "Kontoauszug – Sparkasse Hannover",
+		Tags:      []string{"bank", "kontoauszug"},
 		Extracted: map[string]string{"iban": "DE53250501800000517321", "vendor": "Sparkasse Hannover"},
 	}
 	path := "echtdata/2bconsult/Gewerbe/2016-11-07 Auskunft aus dem Gewerberegister.pdf"

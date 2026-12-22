@@ -284,8 +284,13 @@ func (s *Store) IngestFile(absPath string) (*Document, bool, error) {
 	if existing != nil {
 		if existing.CurrentHash == hash {
 			needBackfill := strings.TrimSpace(existing.PlainText) == ""
+			needEMLRefresh := strings.EqualFold(filepath.Ext(absPath), ".eml") && existing.PlainTextSource != "eml"
 			s.mu.Unlock()
-			if needBackfill {
+			if needBackfill || needEMLRefresh {
+				if needEMLRefresh {
+					existing.PlainText = ""
+					existing.PlainTextSource = ""
+				}
 				if s.enrichPlainText(existing, absPath) {
 					_ = s.Save(existing)
 				}

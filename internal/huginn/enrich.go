@@ -10,17 +10,22 @@ import (
 )
 
 var (
-	reIBAN          = regexp.MustCompile(`(?i)\b([A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]){11,30})\b`)
-	reInvoiceDE     = regexp.MustCompile(`(?i)(?:rechnungs?\s*(?:nr\.?|nummer|no\.?|n[rr]?\.?)|invoice\s*(?:no\.?|number|#)|faktura\s*(?:nr\.?|nummer)?|facture\s*n[°o]?\.?)\s*[:.\s#]*([A-Z0-9][-A-Z0-9/.]{2,24})`)
-	reAmount        = regexp.MustCompile(`(?i)(?:gesamt(?:betrag)?|summe|brutto|total|amount|betrag|zu\s*zahlen|endl?\s*sum|montant)\s*[:.]?\s*(?:EUR|€|CHF|USD|\$)?\s*([0-9]{1,3}(?:[.\s,][0-9]{3})*(?:[.,][0-9]{2})|[0-9]+[.,][0-9]{2})`)
-	reAmountLoose   = regexp.MustCompile(`(?i)(?:€|EUR|CHF|USD|\$)\s*([0-9]{1,3}(?:[.\s,][0-9]{3})*(?:[.,][0-9]{2})|[0-9]+[.,][0-9]{2})`)
-	reAmountTrailing = regexp.MustCompile(`(?i)([0-9]{1,3}(?:[.\s,][0-9]{3})*(?:[.,][0-9]{2})|[0-9]+[.,][0-9]{2})\s*(?:€|EUR|CHF|USD|\$)`)
-	reDateDE        = regexp.MustCompile(`\b([0-3]?\d)[./-]([0-1]?\d)[./-]((?:19|20)\d{2})\b`)
-	reDateISO       = regexp.MustCompile(`\b((?:19|20)\d{2})-([0-1]\d)-([0-3]\d)\b`)
-	reCurrency      = regexp.MustCompile(`(?i)\b(EUR|CHF|USD|GBP|TRY|RON|SEK|UAH|PLN)\b|€|\$`)
-	reMetaLine      = regexp.MustCompile(`(?im)^\s*([A-Za-zÄÖÜäöüß_ ]{2,24})\s*:\s*(.+?)\s*$`)
-	reSerial        = regexp.MustCompile(`(?i)\b(?:seriennummer|serial(?:\s*no\.?)?|snr\.?)\s*:\s*([A-Z0-9][-A-Z0-9/.]{2,32})`)
-	reVendorRef     = regexp.MustCompile(`(?i)\b(?:vendorref|vendor(?:\s*ref)?|lieferant)\s*:\s*(.+)`)
+	reIBAN            = regexp.MustCompile(`(?i)\b([A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]){11,30})\b`)
+	reInvoiceDE       = regexp.MustCompile(`(?i)(?:rechnungs?\s*(?:nr\.?|nummer|no\.?|n[rr]?\.?)|invoice\s*(?:no\.?|number|#)|faktura\s*(?:nr\.?|nummer)?|facture\s*n[°o]?\.?|belegnummer)\s*[:.\s#]*([A-Z0-9][-A-Z0-9/.]{2,24})`)
+	reInvoiceTilde    = regexp.MustCompile(`(?i)rechnung[~#:\s-]+([A-Z0-9][-A-Z0-9/.]{3,24})`)
+	reInvoiceSubject  = regexp.MustCompile(`(?i)(?:rechnung|invoice|beleg)\s*(?:nr\.?|nummer|no\.?)?\s*([A-Z0-9][-A-Z0-9/.]{2,24})`)
+	reCompanyVendor   = regexp.MustCompile(`(?i)\b((?:[A-ZÄÖÜ0-9][\wÄÖÜäöüß.&+'’/-]*\s+){0,6}(?:GmbH\s*&\s*Co\.?\s*KG|GmbH|AG|KG|UG(?:\s*\(haftungsbeschränkt\))?|Ltd\.?|LLC|Inc\.?|B\.V\.|e\.?\s*K\.?))\b`)
+	reEMLHeader       = regexp.MustCompile(`(?im)^(From|To|Date|Subject):\s*(.+)$`)
+	reGermanMonthDate = regexp.MustCompile(`(?i)\b([0-3]?\d)\.?\s+(Januar|Februar|März|Maerz|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)\s+((?:19|20)\d{2})\b`)
+	reAmount          = regexp.MustCompile(`(?i)(?:gesamt(?:betrag)?|summe|brutto|total|amount|betrag|zu\s*zahlen|endl?\s*sum|montant)\s*[:.]?\s*(?:EUR|€|CHF|USD|\$)?\s*([0-9]{1,3}(?:[.\s,][0-9]{3})*(?:[.,][0-9]{2})|[0-9]+[.,][0-9]{2})`)
+	reAmountLoose     = regexp.MustCompile(`(?i)(?:€|EUR|CHF|USD|\$)\s*([0-9]{1,3}(?:[.\s,][0-9]{3})*(?:[.,][0-9]{2})|[0-9]+[.,][0-9]{2})`)
+	reAmountTrailing  = regexp.MustCompile(`(?i)([0-9]{1,3}(?:[.\s,][0-9]{3})*(?:[.,][0-9]{2})|[0-9]+[.,][0-9]{2})\s*(?:€|EUR|CHF|USD|\$)`)
+	reDateDE          = regexp.MustCompile(`\b([0-3]?\d)[./-]([0-1]?\d)[./-]((?:19|20)\d{2})\b`)
+	reDateISO         = regexp.MustCompile(`\b((?:19|20)\d{2})-([0-1]\d)-([0-3]\d)\b`)
+	reCurrency        = regexp.MustCompile(`(?i)\b(EUR|CHF|USD|GBP|TRY|RON|SEK|UAH|PLN)\b|€|\$`)
+	reMetaLine        = regexp.MustCompile(`(?im)^\s*([A-Za-zÄÖÜäöüß_ ]{2,24})\s*:\s*(.+?)\s*$`)
+	reSerial          = regexp.MustCompile(`(?i)\b(?:seriennummer|serial(?:\s*no\.?)?|snr\.?)\s*:\s*([A-Z0-9][-A-Z0-9/.]{2,32})`)
+	reVendorRef       = regexp.MustCompile(`(?i)\b(?:vendorref|vendor(?:\s*ref)?|lieferant)\s*:\s*(.+)`)
 )
 
 // enrichAnalysis fills missing extracted fields and may promote doc_type / confidence
@@ -82,6 +87,9 @@ func enrichAnalysis(res *storage.AnalysisResult, text, path string) {
 		res.Confidence = calibrateConfidence(res.Confidence, res.DocType, countFilled(res.Extracted), agree)
 		res.Title = canonicalizeTitle(res.DocType, res.Language, res.Title, res.Extracted)
 		refinePresentation(res, blob, path)
+		if title := emlPreferredTitle(res, blob, path); title != "" {
+			res.Title = title
+		}
 		return
 	}
 
@@ -117,7 +125,13 @@ func enrichAnalysis(res *storage.AnalysisResult, text, path string) {
 	} else if sn := firstMatch(reSerial, blob, 1); sn != "" {
 		setPrefer("invoice_number", sn, weakInvoiceNumber)
 	}
-	setIfEmpty("invoice_number", firstMatch(reInvoiceDE, blob, 1))
+	setIfEmpty("invoice_number", invoiceNumberFromText(blob))
+	if res.DocType == "receipt" {
+		if nr := receiptNumberFromText(blob); nr != "" {
+			res.Extracted["invoice_number"] = nr
+		}
+	}
+	setPrefer("vendor", vendorFromLetterhead(blob), weakVendor)
 
 	if amt := firstMatch(reAmount, blob, 1); amt != "" {
 		setPrefer("amount", normalizeAmount(amt), weakAmount)
@@ -127,6 +141,7 @@ func enrichAnalysis(res *storage.AnalysisResult, text, path string) {
 		setPrefer("amount", normalizeAmount(amt), weakAmount)
 	}
 	setIfEmpty("date", firstDate(blob))
+	applyEMLHeaders(res, blob, path)
 	if d := strings.TrimSpace(meta["datum"]); d != "" {
 		if n := normalizeDateValue(d); n != "" {
 			setIfEmpty("date", n)
@@ -135,12 +150,18 @@ func enrichAnalysis(res *storage.AnalysisResult, text, path string) {
 	setIfEmpty("currency", firstCurrency(blob))
 
 	normalizeExtracted(res.Extracted)
+	if looksGermanDocument(blob, path) {
+		res.Language = "de"
+	}
 
 	filled := countFilled(res.Extracted)
 	res.Confidence = calibrateConfidence(res.Confidence, res.DocType, filled, agree)
 
 	res.Title = canonicalizeTitle(res.DocType, res.Language, res.Title, res.Extracted)
 	refinePresentation(res, blob, path)
+	if title := emlPreferredTitle(res, blob, path); title != "" {
+		res.Title = title
+	}
 }
 
 func needsClassifyRetry(res *storage.AnalysisResult) bool {
@@ -288,6 +309,7 @@ func filenameTypeHint(path string) string {
 		{"quittung", "receipt"},
 		{"kassenbeleg", "receipt"},
 		{"receipt", "receipt"},
+		{".eml", "email"},
 		// Newsletters / tips from the tax advisor are not tax filings.
 		{"/tipps/", "other"},
 		{"tipps und wissenswertes", "other"},
@@ -416,15 +438,15 @@ func heuristicDocType(text, filename string) string {
 	low := strings.ToLower(text + " " + filename)
 	// Don't treat folder names alone; require text hits for invoice when filename is ambiguous.
 	scores := map[string]int{
-		"invoice":         keywordHits(low, "invoice"),
-		"receipt":         keywordHits(low, "receipt"),
-		"contract":        keywordHits(low, "contract"),
-		"letter":          keywordHits(low, "letter"),
-		"email":           keywordHits(low, "email"),
-		"id":              keywordHits(low, "id"),
-		"bank": keywordHits(low, "bank"),
-		"recruiting":     keywordHits(low, "recruiting"),
-		"tax":            keywordHits(low, "tax"),
+		"invoice":    keywordHits(low, "invoice"),
+		"receipt":    keywordHits(low, "receipt"),
+		"contract":   keywordHits(low, "contract"),
+		"letter":     keywordHits(low, "letter"),
+		"email":      keywordHits(low, "email"),
+		"id":         keywordHits(low, "id"),
+		"bank":       keywordHits(low, "bank"),
+		"recruiting": keywordHits(low, "recruiting"),
+		"tax":        keywordHits(low, "tax"),
 	}
 	best, bestN := "", 0
 	for k, n := range scores {
@@ -549,7 +571,254 @@ func firstDate(s string) string {
 		d, mo, y := pad2(m[1]), pad2(m[2]), m[3]
 		return y + "-" + mo + "-" + d
 	}
+	if m := reGermanMonthDate.FindStringSubmatch(s); len(m) == 4 {
+		if mo := germanMonth(m[2]); mo != "" {
+			return m[3] + "-" + mo + "-" + pad2(m[1])
+		}
+	}
 	return ""
+}
+
+func looksGermanDocument(blob, path string) bool {
+	low := strings.ToLower(blob + " " + path)
+	for _, w := range []string{"rechnung", "beleg", "gmbh", "betrag", "rechnungsnummer", "sehr geehrte"} {
+		if strings.Contains(low, w) {
+			return true
+		}
+	}
+	return false
+}
+
+func germanMonth(name string) string {
+	switch strings.ToLower(strings.TrimSpace(name)) {
+	case "januar":
+		return "01"
+	case "februar":
+		return "02"
+	case "märz", "maerz":
+		return "03"
+	case "april":
+		return "04"
+	case "mai":
+		return "05"
+	case "juni":
+		return "06"
+	case "juli":
+		return "07"
+	case "august":
+		return "08"
+	case "september":
+		return "09"
+	case "oktober":
+		return "10"
+	case "november":
+		return "11"
+	case "dezember":
+		return "12"
+	default:
+		return ""
+	}
+}
+
+func invoiceNumberFromText(blob string) string {
+	if v := firstMatch(reInvoiceDE, blob, 1); looksLikeInvoiceNumber(v) {
+		return v
+	}
+	if v := firstMatch(reInvoiceTilde, blob, 1); looksLikeInvoiceNumber(v) {
+		return v
+	}
+	if subj := emlHeader(blob, "Subject"); subj != "" {
+		if v := firstMatch(reInvoiceSubject, subj, 1); looksLikeInvoiceNumber(v) {
+			return v
+		}
+		for _, tok := range strings.Fields(subj) {
+			tok = strings.Trim(tok, ".,;:()[]")
+			if looksLikeInvoiceNumber(tok) {
+				return tok
+			}
+		}
+	}
+	return invoiceNumberAfterLabel(blob)
+}
+
+func receiptNumberFromText(blob string) string {
+	re := regexp.MustCompile(`(?i)belegnummer\s*[:.\s#]*([A-Z0-9][-A-Z0-9/.]{2,24})`)
+	if v := firstMatch(re, blob, 1); looksLikeInvoiceNumber(v) {
+		return v
+	}
+	lines := strings.Split(blob, "\n")
+	for i, line := range lines {
+		if !strings.Contains(strings.ToLower(line), "belegnummer") {
+			continue
+		}
+		for _, next := range lines[i:] {
+			fields := strings.Fields(next)
+			if len(fields) == 0 {
+				continue
+			}
+			last := strings.Trim(fields[len(fields)-1], ".,;")
+			if looksLikeInvoiceNumber(last) {
+				return last
+			}
+		}
+	}
+	return ""
+}
+
+func invoiceNumberAfterLabel(blob string) string {
+	lines := strings.Split(blob, "\n")
+	for i, line := range lines {
+		low := strings.ToLower(line)
+		if !strings.Contains(low, "rechnungsnummer") && !strings.Contains(low, "invoice number") && !strings.Contains(low, "belegnummer") {
+			continue
+		}
+		for _, next := range lines[i+1:] {
+			fields := strings.Fields(next)
+			if len(fields) == 0 {
+				continue
+			}
+			if looksLikeInvoiceNumber(fields[0]) {
+				return fields[0]
+			}
+			break
+		}
+	}
+	return ""
+}
+
+func vendorFromLetterhead(blob string) string {
+	for _, line := range strings.Split(blob, "\n") {
+		m := reCompanyVendor.FindStringSubmatch(line)
+		if len(m) < 2 {
+			continue
+		}
+		name := cleanVendorName(m[1])
+		if name == "" {
+			continue
+		}
+		return name
+	}
+	return ""
+}
+
+func applyEMLHeaders(res *storage.AnalysisResult, blob, path string) {
+	if res == nil || !strings.HasSuffix(strings.ToLower(path), ".eml") {
+		return
+	}
+	if v := emlHeader(blob, "Date"); v != "" {
+		if d := normalizeDateValue(v); d != "" && strings.TrimSpace(res.Extracted["date"]) == "" {
+			res.Extracted["date"] = d
+		}
+	}
+	from := emlDisplayName(emlHeader(blob, "From"))
+	if from != "" && weakVendorName(res.Extracted["vendor"]) {
+		res.Extracted["vendor"] = from
+	}
+}
+
+func emlHeader(blob, key string) string {
+	want := strings.ToLower(key)
+	for _, m := range reEMLHeader.FindAllStringSubmatch(blob, -1) {
+		if len(m) == 3 && strings.ToLower(m[1]) == want {
+			return strings.TrimSpace(m[2])
+		}
+	}
+	return ""
+}
+
+func emlPreferredTitle(res *storage.AnalysisResult, blob, path string) string {
+	if res == nil || !strings.HasSuffix(strings.ToLower(path), ".eml") {
+		return ""
+	}
+	fileTitle := titleFromFilename(path)
+	subj := emlHeader(blob, "Subject")
+	switch res.DocType {
+	case "invoice", "receipt":
+		if strings.TrimSpace(res.Extracted["vendor"]) != "" || strings.TrimSpace(res.Extracted["invoice_number"]) != "" {
+			return ""
+		}
+	}
+	if subj != "" && (res.Title == "" || res.Title == fileTitle || isGenericTitle(res.Title) || looksLikeMailFileTitle(res.Title, fileTitle)) {
+		return subj
+	}
+	return ""
+}
+
+func cleanVendorName(s string) string {
+	name := strings.Join(strings.Fields(s), " ")
+	fields := strings.Fields(name)
+	if len(fields) > 1 && len(fields[0]) == 4 && fields[0][0] == '2' {
+		name = strings.Join(fields[1:], " ")
+	}
+	if weakVendorName(name) {
+		return ""
+	}
+	return name
+}
+
+func weakVendorName(s string) bool {
+	name := strings.TrimSpace(s)
+	if name == "" || len(name) > 80 || strings.Contains(name, "@") {
+		return true
+	}
+	low := strings.ToLower(name)
+	for _, bad := range []string{"grüße", "gruesse", "freundliche", "mit freundlichen", "sehr geehrte", "danke"} {
+		if strings.Contains(low, bad) {
+			return true
+		}
+	}
+	if len(strings.Fields(name)) > 8 {
+		return true
+	}
+	return false
+}
+
+func looksLikeMailFileTitle(title, fileTitle string) bool {
+	t := strings.ToLower(strings.TrimSpace(title))
+	f := strings.ToLower(strings.TrimSpace(fileTitle))
+	return t != "" && (t == f || strings.Contains(f, t) || strings.Contains(t, f))
+}
+
+func emlDisplayName(from string) string {
+	from = strings.TrimSpace(from)
+	if from == "" {
+		return ""
+	}
+	if i := strings.Index(from, "<"); i > 0 {
+		name := strings.Trim(strings.TrimSpace(from[:i]), `"'`)
+		if name != "" && !strings.Contains(name, "@") {
+			return name
+		}
+		from = strings.Trim(from[i+1:], "> ")
+	}
+	return vendorFromAddress(from)
+}
+
+func vendorFromAddress(addr string) string {
+	addr = strings.TrimSpace(addr)
+	at := strings.LastIndex(addr, "@")
+	if at < 0 || at+1 >= len(addr) {
+		return ""
+	}
+	domain := strings.ToLower(addr[at+1:])
+	domain = strings.TrimPrefix(domain, "www.")
+	parts := strings.Split(domain, ".")
+	if len(parts) < 2 {
+		return ""
+	}
+	label := parts[len(parts)-2]
+	if label == "co" && len(parts) >= 3 {
+		label = parts[len(parts)-3]
+	}
+	label = strings.ReplaceAll(label, "-", " ")
+	fields := strings.Fields(label)
+	for i, f := range fields {
+		if f == "" {
+			continue
+		}
+		fields[i] = strings.ToUpper(f[:1]) + f[1:]
+	}
+	return strings.Join(fields, " ")
 }
 
 func normalizeDateValue(s string) string {

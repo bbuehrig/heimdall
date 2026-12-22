@@ -92,6 +92,8 @@ When you drop a file into the watched folder:
 2. **HUGINN** analyzes:
    - Digital PDFs: text via Poppler (`pdftotext`)
    - Scans / images: OCR with Tesseract, optional vision LLM
+   - `.eml`: sender, subject, date, mail text, and attachment names
+   - Invoices and receipts: vendor from the letterhead, invoice or receipt number, and date; titles such as `Rechnung HAFVEN-28751 – Hafven GmbH & Co. KG`
    - Then classification, title, tags, and summary via the text model (**Kronk** or **Ollama**)
 3. Plain text is stored once on the sidecar and reused for index and classification.
 4. **MUNINN** updates the full-text index (SQLite FTS5 under `.heimdall/muninn/`) so header search stays fast.

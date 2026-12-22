@@ -1,6 +1,14 @@
 package huginn
 
-import "testing"
+import (
+	"os"
+	"strings"
+	"testing"
+)
+
+func writeFile(path, body string) error {
+	return os.WriteFile(path, []byte(body), 0o644)
+}
 
 func TestUsablePDFText(t *testing.T) {
 	if usablePDFText("abc") {
@@ -19,6 +27,32 @@ func TestLoadMediaUsesCachedPlainText(t *testing.T) {
 	}
 	if got.Kind != "text" || got.Text != "cached cell text Acme" || got.Source != "xlsx" {
 		t.Fatalf("unexpected %+v", got)
+	}
+}
+
+func TestLoadMediaReextractsStaleEML(t *testing.T) {
+	dir := t.TempDir()
+	path := dir + "/mail.eml"
+	raw := "From: Harbor Supplies GmbH <rechnung@harbor.example>\r\n" +
+		"Subject: Rechnung 12188\r\n" +
+		"Date: Fri, 06 Nov 2026 12:35:30 +0100\r\n" +
+		"Content-Type: text/plain; charset=utf-8\r\n\r\n" +
+		"anbei die Rechnung.\r\n"
+	if err := writeFile(path, raw); err != nil {
+		t.Fatal(err)
+	}
+	got, err := loadMedia(path, 3, "Return-Path: <bounce@example.com>\nReceived: from mail", "text")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Source != "eml" {
+		t.Fatalf("source=%q", got.Source)
+	}
+	if !strings.Contains(got.Text, "Subject: Rechnung 12188") {
+		t.Fatalf("text=%q", got.Text)
+	}
+	if strings.Contains(got.Text, "Return-Path:") {
+		t.Fatalf("stale raw cache leaked: %q", got.Text)
 	}
 }
 

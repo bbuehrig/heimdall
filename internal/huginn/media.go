@@ -35,7 +35,14 @@ func truncateForClassify(text string) (string, bool) {
 }
 
 func loadMedia(path string, maxPages int, cachedText, cachedSource string) (*mediaPayload, error) {
-	if strings.TrimSpace(cachedText) != "" {
+	ext := strings.ToLower(filepath.Ext(path))
+	useCache := strings.TrimSpace(cachedText) != ""
+	// Older sidecars stored raw RFC822 for .eml. Re-extract those so analysis
+	// sees headers and decoded body text instead of transport noise.
+	if useCache && ext == ".eml" && cachedSource != "eml" {
+		useCache = false
+	}
+	if useCache {
 		src := cachedSource
 		if src == "" {
 			src = "plain_text"
@@ -43,7 +50,6 @@ func loadMedia(path string, maxPages int, cachedText, cachedSource string) (*med
 		return &mediaPayload{Kind: "text", Text: cachedText, Source: src}, nil
 	}
 
-	ext := strings.ToLower(filepath.Ext(path))
 	switch ext {
 	case ".png", ".jpg", ".jpeg", ".gif", ".webp", ".tif", ".tiff":
 		b, err := os.ReadFile(path)
@@ -71,7 +77,7 @@ func loadMedia(path string, maxPages int, cachedText, cachedSource string) (*med
 			Source:       "image",
 		}, nil
 
-	case ".txt", ".md", ".csv", ".eml":
+	case ".txt", ".md", ".csv":
 		b, err := os.ReadFile(path)
 		if err != nil {
 			return nil, err
@@ -81,6 +87,16 @@ func loadMedia(path string, maxPages int, cachedText, cachedSource string) (*med
 			text = text[:80_000] + "\n…[truncated]"
 		}
 		return &mediaPayload{Kind: "text", Text: text, Source: "text"}, nil
+
+	case ".eml":
+		source, text, err := extract.FileText(path)
+		if err != nil {
+			return nil, err
+		}
+		if strings.TrimSpace(text) == "" {
+			return nil, fmt.Errorf("no extractable text in %s", filepath.Base(path))
+		}
+		return &mediaPayload{Kind: "text", Text: text, Source: source}, nil
 
 	case ".pdf":
 		if text, ok := extractPDFText(path); ok {

@@ -92,6 +92,8 @@ Wenn du eine Datei in den überwachten Ordner legst:
 2. **HUGINN** analysiert:
    - Digitale PDFs: Text über Poppler (`pdftotext`)
    - Scans / Bilder: OCR mit Tesseract, optional Vision-LLM
+   - `.eml`: Absender, Betreff, Datum, Mailtext und Anhangnamen
+   - Rechnungen und Belege: Lieferant aus dem Briefkopf, Rechnungs- oder Belegnummer und Datum; Titel etwa `Rechnung HAFVEN-28751 – Hafven GmbH & Co. KG`
    - Danach Klassifikation, Titel, Tags und Zusammenfassung über das Textmodell (**Kronk** oder **Ollama**)
 3. Der Klartext landet einmal auf der Sidecar und wird für Index und Klassifikation wiederverwendet.
 4. **MUNINN** aktualisiert den Volltextindex (SQLite FTS5 unter `.heimdall/muninn/`), damit die Kopfzeilen-Suche schnell bleibt.

@@ -4,7 +4,18 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versioning follows [Semantic Versioning](https://semver.org/).
 Current version: see `internal/version/version.go`.
 
-### Unreleased
+### 0.5.2 – HUGINN quality for filed mail
+
+- **Parsed `.eml` analysis**
+  - `.eml` files are parsed into From, Subject, date, decoded body, and
+    attachment names. Raw transport headers and base64 payloads stay out of
+    search and classification. Older sidecars that still hold raw RFC822 text
+    are re-extracted on ingest or re-analyze.
+- **Invoice and receipt titles**
+  - Titles pick up letterhead vendors, invoice or receipt numbers (including
+    numbers on the next line), and German month dates such as `6. Dezember 2026`.
+    German invoices keep a German title, for example
+    `Rechnung HAFVEN-28751 – Hafven GmbH & Co. KG`.
 
 ### 0.5.1 – Mail handbook screenshots
 

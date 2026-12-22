@@ -18,7 +18,14 @@ const (
 func FileText(path string) (source, text string, err error) {
 	ext := strings.ToLower(filepath.Ext(path))
 	switch ext {
-	case ".txt", ".md", ".csv", ".log", ".eml":
+	case ".eml":
+		text, err := EMLText(path)
+		if err != nil {
+			return "", "", err
+		}
+		return "eml", text, nil
+
+	case ".txt", ".md", ".csv", ".log":
 		raw, err := os.ReadFile(path)
 		if err != nil {
 			return "", "", err
